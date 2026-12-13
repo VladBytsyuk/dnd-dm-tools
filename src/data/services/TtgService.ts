@@ -1,3 +1,4 @@
+import { markupToString, normalizeEntityMarkup } from "src/domain/utils/entityMarkup";
 import type { FullItemReadService, ServiceResult } from "src/data/ports";
 import { TtgApiService, type TtgApiRequestOptions, type TtgJsonObject } from "./TtgApiService";
 import { TtgHtmlService } from "./TtgHtmlService";
@@ -40,7 +41,7 @@ export class TtgService implements FullItemReadService<TtgJsonObject, TtgApiRequ
 	): Promise<ServiceResult<TtgJsonObject>> {
 		const result = await this.apiService.getJson(url, { ...options, requestedUrl: url });
 		if (!result.ok) return result;
-		return { ok: true, value: adaptV2Response(url, result.value) };
+		return { ok: true, value: normalizeEntityMarkup(adaptV2Response(url, result.value)) };
 	}
 
 	async getClassWithHtml(
@@ -421,19 +422,6 @@ function normalizeImages(value: unknown): string[] {
 	return images
 		.filter((image): image is string => typeof image === "string" && image.length > 0)
 		.map((image) => image.startsWith("/") ? `https://new.ttg.club${image}` : image);
-}
-
-function markupToString(value: unknown): string {
-	if (typeof value === "string") return value;
-	if (Array.isArray(value)) return value.map(markupToString).filter(Boolean).join("");
-	const object = asObject(value);
-	if (!object) return "";
-	for (const key of ["html", "value", "text", "content", "description"]) {
-		const candidate = object[key];
-		if (typeof candidate === "string") return candidate;
-		if (Array.isArray(candidate)) return markupToString(candidate);
-	}
-	return "";
 }
 
 function normalizeDice(value: unknown): string {
