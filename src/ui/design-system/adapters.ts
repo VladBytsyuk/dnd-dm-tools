@@ -1,3 +1,4 @@
+import { normalizeEntityMarkup } from "src/domain/utils/entityMarkup";
 import type { PanelKey } from "src/domain/models/assistant/AssistantWorkspace";
 import type { FullStatblockViewModel } from "@dnd-dm-tools/design-system";
 import type { FullSpellViewModel } from "@dnd-dm-tools/design-system";
@@ -167,6 +168,7 @@ export function createEmptyDomainItem(kind: PanelKey): Entity | undefined {
 }
 
 export function toFullViewModel(kind: PanelKey, item: Entity): FullViewModel {
+	item = normalizeEntityMarkup(item);
 	const names = { russianName: item.name?.rus ?? "", englishName: item.name?.eng ?? "", entityLink: item.url ?? "" };
 	const source = mapSource(item.source);
 	switch (kind) {

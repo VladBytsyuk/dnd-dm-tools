@@ -506,6 +506,23 @@ describe("TtgService", () => {
 		vi.restoreAllMocks();
 	});
 
+	it("normalizes legacy paragraph arrays before caching a fetched spell", async () => {
+		vi.spyOn(obsidian, "requestUrl").mockResolvedValue({
+			status: 200,
+			json: {
+				name: { rus: "Левитация", eng: "Levitate" },
+				source: { shortName: "PHB" },
+				description: ["Первый абзац.", "Второй абзац."],
+				upper: ["На больших уровнях."],
+			},
+		} as any);
+
+		expect(await new TtgService().getFullItem("/spells/levitate")).toMatchObject({
+			ok: true,
+			value: { description: "Первый абзац.\nВторой абзац.", upper: "На больших уровнях." },
+		});
+	});
+
 	it("returns class JSON with associated fragment HTML", async () => {
 		vi.spyOn(obsidian, "requestUrl")
 			.mockResolvedValueOnce({

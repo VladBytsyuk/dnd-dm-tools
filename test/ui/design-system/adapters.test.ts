@@ -8,6 +8,27 @@ const panelKeys: PanelKey[] = [
 ];
 
 describe("design system adapters", () => {
+	it.each(["spellbook", "bestiary", "arsenal", "armory", "equipment", "artifactory", "backgrounds", "feats", "races"] as PanelKey[])("opens cached paragraph descriptions for %s", (kind) => {
+		const item = { ...createEmptyDomainItem(kind), description: ["Первый абзац.", "Второй абзац."], upper: ["Усиление."] };
+		const view = toFullViewModel(kind, item);
+		expect(() => pruneEmptyFullViewModel(kind, view)).not.toThrow();
+		expect("descriptionHtml" in view ? view.descriptionHtml : "description" in view ? view.description?.html : undefined)
+			.toBe("Первый абзац.\nВторой абзац.");
+		expect(item.description).toEqual(["Первый абзац.", "Второй абзац."]);
+	});
+
+	it("normalizes cached monster action and trait paragraphs", () => {
+		const item = {
+			...createEmptyDomainItem("bestiary"),
+			feats: [{ name: "Ловкий побег", value: ["Первый абзац.", "Второй абзац."] }],
+			actions: [{ name: "Скимитар", value: ["Атака."] }],
+		};
+		const view = toFullViewModel("bestiary", item) as import("@dnd-dm-tools/design-system").FullStatblockViewModel;
+		expect(view.traits[0].html).toBe("Первый абзац.\nВторой абзац.");
+		expect(view.actions?.items[0].html).toBe("Атака.");
+		expect(() => pruneEmptyFullViewModel("bestiary", view)).not.toThrow();
+	});
+
 	it("maps every editable section to its URL prefix", () => {
 		expect(panelKeys.map(entityUrlPrefix)).toEqual([
 			"/bestiary/", "/spells/", "/weapons/", "/armors/", "/items/",
