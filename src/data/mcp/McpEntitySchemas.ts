@@ -1,5 +1,11 @@
 import { z } from "zod/v4";
-import { normalizeMonsterForEditing, type FullMonster } from "src/domain/models/monster/FullMonster";
+import {
+	contentNameSchema,
+	contentSourceSchema,
+	legacyReferencePayloadSchemas,
+	normalizeReadFields,
+	normalizeReadMonster,
+} from "src/domain/content/ContentPayloadSchemas";
 
 export const MCP_REFERENCE_KINDS = ["bestiary", "spellbook", "arsenal", "armory", "equipment", "artifactory", "backgrounds", "feats", "races"] as const;
 export const MCP_MEDIA_KINDS = ["adventure", "scene", "track", "playlist"] as const;
@@ -19,54 +25,36 @@ function entityUrl(kind: McpEntityKind) {
 
 const text = z.string();
 const number = z.number().finite();
-const strings = z.array(text);
-const name = z.strictObject({ rus: text, eng: text });
-const source = z.strictObject({ shortName: text, name: text, group: z.strictObject({ name: text, shortName: text }), homebrew: z.boolean().optional() });
-const referenceSource = source;
-const type = z.strictObject({ name: text, order: number.optional() });
-const base = { name, url: text.trim().min(1), source: referenceSource, origin: z.enum(["remote", "manual"]).optional() };
-const speed = z.strictObject({ value: number.optional(), name: text.optional(), additional: text.optional() });
-const tag = z.strictObject({ name: text, description: text });
-const namedValue = z.strictObject({ name: text, value: z.union([text, number]) });
-const action = namedValue.extend({ entityUrl: text.optional(), weaponUrl: text.optional() });
-const legendary = z.strictObject({ list: z.array(namedValue), count: number, description: text });
-const price = z.strictObject({ dmg: text.nullable(), xge: text.nullable() });
-const raceBase = z.strictObject({ ...base, url: entityUrl("races"), abilities: z.array(z.strictObject({ key: text, name: text, shortName: text, value: number })),
-	type, image: text.optional(), group: type.optional(), description: text, size: text, speed: z.array(speed), skills: z.array(tag),
-	additionalSections: z.array(z.strictObject({ title: text, html: text })).optional() });
+
+function referencePayload<Shape extends z.ZodRawShape>(kind: McpReferenceKind, schema: z.ZodObject<Shape>) {
+	const { name: _name, source: _source, ...fields } = schema.shape;
+	return z.strictObject({
+		name: contentNameSchema,
+		url: entityUrl(kind),
+		source: contentSourceSchema,
+		origin: z.enum(["remote", "manual"]).optional(),
+		...fields,
+	});
+}
+
+const raceBase = referencePayload("races", legacyReferencePayloadSchemas.race);
 type RacePayload = z.infer<typeof raceBase> & { subraces?: RacePayload[] };
 const race: z.ZodType<RacePayload> = raceBase.extend({ subraces: z.lazy(() => z.array(race)).optional() });
 const notePath = text.refine((path) => !path.startsWith("/") && !path.includes("\\") && !path.includes(":") && !path.split("/").some((part) => part === ".." || part === "."), "Путь должен быть относительным путём заметки в vault.").nullable();
-const media = { id: text.trim().min(1), name: text.trim().min(1), url: text.trim().min(1), source: source.optional() };
+const media = { id: text.trim().min(1), name: text.trim().min(1), url: text.trim().min(1), source: contentSourceSchema.optional() };
 const ref = text.min(1).nullable();
 const sceneSide = z.enum(["left", "right", "top", "bottom"]);
 
 /** Strict full-model schemas: SQL, file content and save context are never input fields. */
 export const mcpEntitySchemas = {
-	bestiary: z.strictObject({ ...base, url: entityUrl("bestiary"), type: z.union([text, type]), challengeRating: text, id: number, images: strings,
-		size: z.strictObject({ rus: text, eng: text, cell: text }).optional(), experience: number.optional(), proficiencyBonus: text.optional(), alignment: text.optional(), armorClass: number.optional(),
-		armors: z.array(z.strictObject({ name: text, type: text, url: text.nullable() })).optional(),
-		hits: z.strictObject({ average: number, formula: text.optional(), sign: text.optional(), bonus: number.optional(), text: text.optional() }).optional(), speed: z.array(speed).optional(),
-		ability: z.strictObject({ str: number, dex: number, con: number, int: number, wiz: number, cha: number }).optional(),
-		savingThrows: z.array(z.strictObject({ name: text, shortName: text, value: number })).optional(), skills: z.array(namedValue).optional(),
-		damageVulnerabilities: strings.optional(), damageResistances: strings.optional(), damageImmunities: strings.optional(), conditionImmunities: strings.optional(),
-		senses: z.strictObject({ passivePerception: text, senses: z.array(z.strictObject({ name: text, value: number })).optional() }).optional(), languages: strings.optional(), feats: z.array(namedValue).optional(),
-		actions: z.array(action).optional(), bonusActions: z.array(action).optional(), reactions: z.array(action).optional(), legendary: legendary.optional(), mythic: legendary.optional(),
-		lair: z.strictObject({ description: text, action: text, effect: text }).optional(), description: text.optional(), tags: z.array(tag).optional(), environment: strings.optional() }),
-	spellbook: z.strictObject({ ...base, url: entityUrl("spellbook"), level: number, school: text, additionalType: text.optional(), components: z.strictObject({ v: z.boolean().optional(), s: z.boolean().optional(), m: text.optional() }),
-		id: number.optional(), concentration: z.boolean().optional(), ritual: z.boolean().optional(), range: text, duration: text, time: text,
-		classes: z.array(z.strictObject({ name: text, url: text, icon: text.optional(), class: text.optional() })).optional(),
-		subclasses: z.array(z.strictObject({ name: text, url: text, icon: text.optional(), class: text.optional() })).optional(), description: text, upper: text.optional() }),
-	arsenal: z.strictObject({ ...base, url: entityUrl("arsenal"), type, damage: z.strictObject({ dice: text.optional(), type: text }), price: text, homebrew: z.boolean().optional(), weight: number,
-		special: text.optional(), description: text.optional(), properties: z.array(z.strictObject({ name: text, url: text, distance: text.optional(), description: text })) }),
-	armory: z.strictObject({ ...base, url: entityUrl("armory"), type, armorClass: text, price: text, weight: number, description: text, disadvantage: z.boolean().optional(), requirement: number.optional(), duration: text }),
-	equipment: z.strictObject({ ...base, url: entityUrl("equipment"), homebrew: z.boolean().optional(), price: text.optional(), weight: number.optional(), description: text, categories: strings }),
-	artifactory: z.strictObject({ ...base, url: entityUrl("artifactory"), type, price, rarity: z.strictObject({ type: text, name: text, short: text }), customization: z.boolean().optional(), homebrew: z.boolean().optional(), description: text,
-		detailType: z.array(z.strictObject({ name: text, type: text, url: text.nullable() })).optional(), cost: price.optional(), images: strings.optional(), detailCustomization: strings.optional() }),
-	backgrounds: z.strictObject({ ...base, url: entityUrl("backgrounds"), homebrew: z.boolean().optional(), associatedUrl: text.optional(), associatedHtml: text.optional(), skills: strings, toolOwnership: text, equipments: strings, startGold: number,
-		description: text, language: text.optional(), skillName: text.optional(), skillDescription: text.optional(), personalization: text.optional(),
-		personalizationTables: z.array(z.strictObject({ type: text, name: text, formula: text, thead: strings, tbody: z.array(strings) })).optional() }),
-	feats: z.strictObject({ ...base, url: entityUrl("feats"), requirements: text, homebrew: z.boolean().optional(), description: text }),
+	bestiary: referencePayload("bestiary", legacyReferencePayloadSchemas.monster),
+	spellbook: referencePayload("spellbook", legacyReferencePayloadSchemas.spell),
+	arsenal: referencePayload("arsenal", legacyReferencePayloadSchemas.weapon),
+	armory: referencePayload("armory", legacyReferencePayloadSchemas.armor),
+	equipment: referencePayload("equipment", legacyReferencePayloadSchemas.equipment),
+	artifactory: referencePayload("artifactory", legacyReferencePayloadSchemas["magic-item"]),
+	backgrounds: referencePayload("backgrounds", legacyReferencePayloadSchemas.background),
+	feats: referencePayload("feats", legacyReferencePayloadSchemas.feat),
 	races: race,
 	track: z.strictObject({ ...media, url: entityUrl("track"), atmosphere: text, normalAudioId: ref.default(null), combatAudioId: ref.default(null), loop: z.boolean(),
 		normalAudioPath: text.min(1).optional().describe("Путь существующего аудиофайла внутри vault. При наличии заменяет normalAudioId; файл регистрируется при сохранении трека."),
@@ -105,28 +93,6 @@ export function getMcpEntitySchema(kind: McpEntityKind) {
 /** SQL adapters sometimes expose NULL for optional model fields. Normalize reads,
  * while keeping write schemas strict and preserving genuinely nullable fields. */
 export function normalizeMcpReadEntity(kind: McpEntityKind, input: object): object {
-	const normalize = (value: unknown, schema: z.ZodType): unknown => {
-		if (value === null && schema.isOptional() && !schema.safeParse(null).success) return undefined;
-		if (schema instanceof z.ZodOptional || schema instanceof z.ZodLazy) return normalize(value, schema.unwrap() as z.ZodType);
-		if (schema instanceof z.ZodUnion && value !== null && typeof value === "object") {
-			const objectSchema = schema.options.find((option) => option instanceof z.ZodObject);
-			if (objectSchema) return normalize(value, objectSchema as z.ZodType);
-		}
-		if (schema instanceof z.ZodArray && Array.isArray(value)) return value.map((entry) => normalize(entry, schema.element as z.ZodType));
-		if (schema instanceof z.ZodObject && value !== null && typeof value === "object" && !Array.isArray(value)) {
-			return Object.fromEntries(Object.entries(value).flatMap(([key, child]) => {
-				const field = schema.shape[key] as z.ZodType | undefined;
-				const next = field ? normalize(child, field) : child;
-				return next === undefined ? [] : [[key, next]];
-			}));
-		}
-		return value;
-	};
-	const result = normalize(structuredClone(input), mcpEntitySchemas[kind]) as Record<string, unknown>;
-	if (kind !== "bestiary") return result;
-	for (const field of ["size", "hits", "ability", "senses"]) {
-		const value = result[field];
-		if (value && typeof value === "object" && !Array.isArray(value)) result[field] = Object.fromEntries(Object.entries(value).filter(([, child]) => child !== null));
-	}
-	return normalizeMonsterForEditing(result as unknown as FullMonster);
+	const result = normalizeReadFields(structuredClone(input), mcpEntitySchemas[kind]) as Record<string, unknown>;
+	return kind === "bestiary" ? normalizeReadMonster(result) : result;
 }

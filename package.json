@@ -24,6 +24,7 @@
 		"design-system:storybook": "npm run storybook --workspace @dnd-dm-tools/design-system",
 		"design-system:check": "npm run check --workspace @dnd-dm-tools/design-system",
 		"design-system:build": "npm run build --workspace @dnd-dm-tools/design-system",
+		"content:schemas": "node scripts/generate-content-schemas.mjs",
 		"design-system:storybook:build": "npm run storybook:build --workspace @dnd-dm-tools/design-system",
 		"design-system:validate": "npm run validate --workspace @dnd-dm-tools/design-system",
 		"generate:ttg-openapi": "node scripts/generate-ttg-openapi.mjs",
