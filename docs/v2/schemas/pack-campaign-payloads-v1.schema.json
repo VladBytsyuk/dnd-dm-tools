@@ -1,0 +1,619 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "D&D DM Tools pack campaign payloads v1",
+  "description": "Apply to campaign, media, rule-group and character records together with the entity envelope schema. Target kinds and cross-record constraints are validated separately.",
+  "type": "object",
+  "required": [
+    "kind",
+    "data"
+  ],
+  "oneOf": [
+    {
+      "properties": {
+        "kind": {
+          "const": "rule-group"
+        },
+        "data": {
+          "$ref": "#/$defs/rule-group"
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "adventure"
+        },
+        "data": {
+          "$ref": "#/$defs/adventure"
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "scene"
+        },
+        "data": {
+          "$ref": "#/$defs/scene"
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "playlist"
+        },
+        "data": {
+          "$ref": "#/$defs/playlist"
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "track"
+        },
+        "data": {
+          "$ref": "#/$defs/track"
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "asset"
+        },
+        "data": {
+          "$ref": "#/$defs/asset"
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "note"
+        },
+        "data": {
+          "$ref": "#/$defs/note"
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "encounter"
+        },
+        "data": {
+          "$ref": "#/$defs/encounter"
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "character-sheet"
+        },
+        "data": {
+          "$ref": "#/$defs/character-sheet"
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "entityId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,79}:[a-z0-9][a-z0-9._-]{0,95}(?![\\s\\S])"
+    },
+    "scenePosition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sceneId",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "sceneId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      }
+    },
+    "sceneLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "edgeId",
+        "fromSceneId",
+        "toSceneId"
+      ],
+      "properties": {
+        "edgeId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,95}(?![\\s\\S])"
+        },
+        "fromSceneId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "toSceneId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "fromSide": {
+          "enum": [
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "toSide": {
+          "enum": [
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        }
+      }
+    },
+    "playlistItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "itemId",
+        "trackId"
+      ],
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,95}(?![\\s\\S])"
+        },
+        "trackId": {
+          "$ref": "#/$defs/entityId"
+        }
+      }
+    },
+    "encounterParticipant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "participantId",
+        "name",
+        "side",
+        "initiative",
+        "initiativeModifier",
+        "armorClass",
+        "passivePerception",
+        "hpCurrent",
+        "hpTemporary",
+        "hpMax",
+        "isDead",
+        "conditions"
+      ],
+      "properties": {
+        "participantId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,95}(?![\\s\\S])"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "side": {
+          "enum": [
+            "pc",
+            "enemy",
+            "neutral"
+          ]
+        },
+        "initiative": {
+          "type": "number"
+        },
+        "initiativeModifier": {
+          "type": "number"
+        },
+        "armorClass": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "passivePerception": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "hpCurrent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "hpTemporary": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "hpMax": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "isDead": {
+          "type": "boolean"
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/encounterCondition"
+          }
+        },
+        "spellSlots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/encounterSpellSlot"
+          }
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/encounterResource"
+          }
+        },
+        "monsterId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "characterSheetId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "imageId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "isConcentrating": {
+          "type": "boolean"
+        },
+        "colorHex": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}(?![\\s\\S])"
+        }
+      }
+    },
+    "encounterCondition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "conditionId",
+        "expiresOnRound"
+      ],
+      "properties": {
+        "conditionId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "expiresOnRound": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "encounterSpellSlot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "level",
+        "total",
+        "used"
+      ],
+      "properties": {
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "used": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "encounterResource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resourceId",
+        "name",
+        "total",
+        "used"
+      ],
+      "properties": {
+        "resourceId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,95}(?![\\s\\S])"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "used": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "rule-group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "order"
+      ],
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "order": {
+          "type": "number"
+        },
+        "parentId": {
+          "$ref": "#/$defs/entityId"
+        }
+      }
+    },
+    "adventure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scenes",
+        "links"
+      ],
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "noteId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "playlistId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "scenes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/scenePosition"
+          }
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sceneLink"
+          }
+        }
+      }
+    },
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "encounterIds"
+      ],
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "noteId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "trackId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "encounterIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entityId"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "playlist": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "atmosphere": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/playlistItem"
+          }
+        }
+      }
+    },
+    "track": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "loop"
+      ],
+      "properties": {
+        "atmosphere": {
+          "type": "string"
+        },
+        "normalAudioId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "combatAudioId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "loop": {
+          "type": "boolean"
+        }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fileName",
+        "mediaType",
+        "byteLength"
+      ],
+      "properties": {
+        "fileName": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "mediaType": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*(?![\\s\\S])"
+        },
+        "byteLength": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "note": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "markdown"
+      ],
+      "properties": {
+        "markdown": {
+          "type": "string"
+        }
+      }
+    },
+    "encounter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "participants"
+      ],
+      "properties": {
+        "participants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/encounterParticipant"
+          }
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "activeParticipantId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,95}(?![\\s\\S])"
+        },
+        "noteId": {
+          "$ref": "#/$defs/entityId"
+        }
+      }
+    },
+    "character-sheet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tags"
+      ],
+      "properties": {
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "character": {
+          "type": "object",
+          "description": "Typed CharacterData, validated by its domain schema."
+        },
+        "portraitId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "classIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entityId"
+          },
+          "uniqueItems": true
+        },
+        "subclassIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entityId"
+          },
+          "uniqueItems": true
+        },
+        "raceId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "subraceId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "backgroundId": {
+          "$ref": "#/$defs/entityId"
+        },
+        "spellIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entityId"
+          },
+          "uniqueItems": true
+        },
+        "equipmentIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entityId"
+          },
+          "uniqueItems": true
+        },
+        "externalLssId": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{24}(?![\\s\\S])"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "character"
+          ]
+        },
+        {
+          "required": [
+            "externalLssId"
+          ]
+        }
+      ]
+    }
+  }
+}
