@@ -55,6 +55,11 @@ export class SmallRaceSqlTableDao extends Dao<SmallRace, RaceFilters> {
         await this.createItemWithParent(item, null);
     }
 
+    async readParentUrl(url: string): Promise<string | null> {
+        const result = this.database.exec(`SELECT parent_url FROM ${this.getTableName()} WHERE url = ?;`, [url]);
+        return (result[0]?.values[0]?.[0] as string | null | undefined) ?? null;
+    }
+
     async createItemWithParent(item: SmallRace, parentUrl: string | null): Promise<void> {
         try {
             const existing = await this.checkItemExists(item);

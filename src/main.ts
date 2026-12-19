@@ -10,6 +10,8 @@ import { registerAddEncounterCommand } from './ui/components/command/add_encount
 import { UiEventListener } from './data/ui_event_listener';
 import type { IUiEventListener } from './domain/listeners/ui_event_listener';
 import DB from './data/database/DB';
+import { LegacyIdentityMap } from './data/content/LegacyIdentityMap';
+import { createLegacyContentReader } from './data/content/LegacyContentReader';
 import { InitiativeTrackerPanel } from './ui/components/sidepanel/side_panel_initiative_tracker';
 import { EncounterManager } from './domain/models/encounter/EncounterManager';
 import type { Encounter } from './domain/models/encounter/Encounter';
@@ -81,6 +83,7 @@ export default class DndStatblockPlugin extends Plugin {
 
 	// ---- fields ----
 	#database: DB;
+	private legacyContentReader: ReturnType<typeof createLegacyContentReader> | null = null;
 
 	arsenalFeature: ArsenalFeature;
 	armoryFeature: ArmoryFeature;
@@ -136,6 +139,8 @@ export default class DndStatblockPlugin extends Plugin {
 		this.settings = loadResult.settings;
 		this.#database = new DB(this.app, this.manifest);
 		await this.#database.initialize();
+		const identityMapPath = [this.app.vault.configDir, "plugins", this.manifest.id, "entity-identities.json"].join("/");
+		this.legacyContentReader = createLegacyContentReader(this.#database, new LegacyIdentityMap(this.app.vault.adapter, identityMapPath));
 		this.mediaState = this.#database.media.read();
 		this.mediaPlayback = new MediaPlaybackService(this.app, () => this.mediaState, (error) => new Notice(error.message));
 		this.assistantWorkspace = this.settings.workspace;
@@ -178,6 +183,7 @@ export default class DndStatblockPlugin extends Plugin {
 
 	onunload() {
 		this.unloading = true;
+		this.legacyContentReader = null;
 		void this.mcpServer?.stop();
 		this.mediaPlayback?.dispose();
 		this.cloudflaredInstaller?.dispose();
@@ -195,6 +201,7 @@ export default class DndStatblockPlugin extends Plugin {
 		return this.settings;
 	}
 
+	getLegacyContentReader(): ReturnType<typeof createLegacyContentReader> | null { return this.legacyContentReader; }
 	getMediaState(): MediaState { return this.mediaState; }
 	getMediaPlayback(): MediaPlaybackService { return this.mediaPlayback; }
 	getEncounterManager(): EncounterManager { return this.encounterManager; }

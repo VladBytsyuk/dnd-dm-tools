@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { McpEntities, type McpRepository } from "src/data/mcp/McpEntities";
 import { MCP_ENTITY_KINDS, MCP_REFERENCE_KINDS, mcpEntitySchemas, mcpEntityTemplates, type McpEntityKind, type McpReferenceKind } from "src/data/mcp/McpEntitySchemas";
+import { contentPayloadSchemas } from "src/domain/content/ContentPayloadSchemas";
 import { createDefaultMediaState, createMediaTrack } from "src/domain/models/media/MediaState";
 import type { BaseItem } from "src/domain/models/common/BaseItem";
 
@@ -34,6 +35,17 @@ describe("MCP entity schemas", () => {
 		for (const kind of MCP_ENTITY_KINDS) for (const url of ["https://evil.example/entity", "/unknown/id", "//evil.example/entity"]) expect(mcpEntitySchemas[kind].safeParse({ ...template(kind), url }).success).toBe(false);
 		expect(mcpEntitySchemas.equipment.safeParse({ ...template("equipment"), url: "/items/magic/misdirected" }).success).toBe(false);
 		for (const notePath of ["../secret", "/absolute.md", "C:\\note.md", "folder/../secret.md"]) expect(mcpEntitySchemas.scene.safeParse({ ...template("scene"), notePath }).success).toBe(false);
+	});
+
+	it("supports entity ID links in content payloads and preserves legacy MCP spell links", () => {
+		const { url, source, ...data } = template("spellbook");
+		const currentClasses = [{ name: "Волшебник", entityId: "wizard-2024" }];
+		const legacyClasses = [{ name: "Волшебник", url: "/classes/wizard" }];
+
+		expect(contentPayloadSchemas.spell.safeParse({ ...data, classes: currentClasses }).success).toBe(true);
+		expect(contentPayloadSchemas.spell.safeParse({ ...data, classes: legacyClasses }).success).toBe(true);
+		expect(mcpEntitySchemas.spellbook.safeParse({ ...data, url, source, classes: legacyClasses }).success).toBe(true);
+		expect(mcpEntitySchemas.spellbook.safeParse({ ...data, url, source, classes: currentClasses }).success).toBe(false);
 	});
 });
 

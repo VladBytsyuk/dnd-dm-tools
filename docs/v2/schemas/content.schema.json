@@ -1,0 +1,2081 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"allOf": [
+		{
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"entityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"canonicalId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"packId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"sourceId": {
+							"$ref": "#/$defs/__schema1"
+						},
+						"ruleset": {
+							"$ref": "#/$defs/__schema2"
+						},
+						"compatibleRulesets": {
+							"$ref": "#/$defs/__schema4"
+						},
+						"aliases": {
+							"$ref": "#/$defs/__schema5"
+						},
+						"provenance": {
+							"$ref": "#/$defs/__schema7"
+						},
+						"kind": {
+							"type": "string",
+							"const": "class"
+						},
+						"parentEntityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"data": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"$ref": "#/$defs/__schema8"
+								},
+								"source": {
+									"$ref": "#/$defs/__schema10"
+								},
+								"id": {
+									"$ref": "#/$defs/__schema11"
+								},
+								"dice": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"associatedUrl": {
+									"$ref": "#/$defs/__schema13"
+								},
+								"associatedHtml": {
+									"$ref": "#/$defs/__schema14"
+								}
+							},
+							"required": [
+								"name",
+								"dice"
+							],
+							"additionalProperties": false
+						}
+					},
+					"required": [
+						"entityId",
+						"canonicalId",
+						"packId",
+						"sourceId",
+						"ruleset",
+						"compatibleRulesets",
+						"aliases",
+						"provenance",
+						"kind",
+						"data"
+					],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"entityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"canonicalId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"packId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"sourceId": {
+							"$ref": "#/$defs/__schema1"
+						},
+						"ruleset": {
+							"$ref": "#/$defs/__schema2"
+						},
+						"compatibleRulesets": {
+							"$ref": "#/$defs/__schema4"
+						},
+						"aliases": {
+							"$ref": "#/$defs/__schema5"
+						},
+						"provenance": {
+							"$ref": "#/$defs/__schema7"
+						},
+						"kind": {
+							"type": "string",
+							"const": "subclass"
+						},
+						"parentEntityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"data": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"$ref": "#/$defs/__schema8"
+								},
+								"source": {
+									"$ref": "#/$defs/__schema10"
+								},
+								"id": {
+									"$ref": "#/$defs/__schema11"
+								},
+								"dice": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"associatedUrl": {
+									"$ref": "#/$defs/__schema13"
+								},
+								"associatedHtml": {
+									"$ref": "#/$defs/__schema14"
+								},
+								"archetypeType": {
+									"type": "object",
+									"properties": {
+										"name": {
+											"$ref": "#/$defs/__schema9"
+										},
+										"order": {
+											"$ref": "#/$defs/__schema12"
+										}
+									},
+									"required": [
+										"name",
+										"order"
+									],
+									"additionalProperties": false
+								}
+							},
+							"required": [
+								"name",
+								"dice"
+							],
+							"additionalProperties": false
+						}
+					},
+					"required": [
+						"entityId",
+						"canonicalId",
+						"packId",
+						"sourceId",
+						"ruleset",
+						"compatibleRulesets",
+						"aliases",
+						"provenance",
+						"kind",
+						"parentEntityId",
+						"data"
+					],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"entityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"canonicalId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"packId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"sourceId": {
+							"$ref": "#/$defs/__schema1"
+						},
+						"ruleset": {
+							"$ref": "#/$defs/__schema2"
+						},
+						"compatibleRulesets": {
+							"$ref": "#/$defs/__schema4"
+						},
+						"aliases": {
+							"$ref": "#/$defs/__schema5"
+						},
+						"provenance": {
+							"$ref": "#/$defs/__schema7"
+						},
+						"kind": {
+							"type": "string",
+							"const": "race"
+						},
+						"parentEntityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"data": {
+							"$ref": "#/$defs/__schema15"
+						}
+					},
+					"required": [
+						"entityId",
+						"canonicalId",
+						"packId",
+						"sourceId",
+						"ruleset",
+						"compatibleRulesets",
+						"aliases",
+						"provenance",
+						"kind",
+						"data"
+					],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"entityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"canonicalId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"packId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"sourceId": {
+							"$ref": "#/$defs/__schema1"
+						},
+						"ruleset": {
+							"$ref": "#/$defs/__schema2"
+						},
+						"compatibleRulesets": {
+							"$ref": "#/$defs/__schema4"
+						},
+						"aliases": {
+							"$ref": "#/$defs/__schema5"
+						},
+						"provenance": {
+							"$ref": "#/$defs/__schema7"
+						},
+						"kind": {
+							"type": "string",
+							"const": "subrace"
+						},
+						"parentEntityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"data": {
+							"$ref": "#/$defs/__schema15"
+						}
+					},
+					"required": [
+						"entityId",
+						"canonicalId",
+						"packId",
+						"sourceId",
+						"ruleset",
+						"compatibleRulesets",
+						"aliases",
+						"provenance",
+						"kind",
+						"parentEntityId",
+						"data"
+					],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"entityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"canonicalId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"packId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"sourceId": {
+							"$ref": "#/$defs/__schema1"
+						},
+						"ruleset": {
+							"$ref": "#/$defs/__schema2"
+						},
+						"compatibleRulesets": {
+							"$ref": "#/$defs/__schema4"
+						},
+						"aliases": {
+							"$ref": "#/$defs/__schema5"
+						},
+						"provenance": {
+							"$ref": "#/$defs/__schema7"
+						},
+						"kind": {
+							"type": "string",
+							"const": "monster"
+						},
+						"parentEntityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"data": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"$ref": "#/$defs/__schema8"
+								},
+								"source": {
+									"$ref": "#/$defs/__schema10"
+								},
+								"type": {
+									"anyOf": [
+										{
+											"$ref": "#/$defs/__schema9"
+										},
+										{
+											"$ref": "#/$defs/__schema16"
+										}
+									]
+								},
+								"challengeRating": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"id": {
+									"$ref": "#/$defs/__schema12"
+								},
+								"images": {
+									"$ref": "#/$defs/__schema19"
+								},
+								"size": {
+									"type": "object",
+									"properties": {
+										"rus": {
+											"$ref": "#/$defs/__schema9"
+										},
+										"eng": {
+											"$ref": "#/$defs/__schema9"
+										},
+										"cell": {
+											"$ref": "#/$defs/__schema9"
+										}
+									},
+									"required": [
+										"rus",
+										"eng",
+										"cell"
+									],
+									"additionalProperties": false
+								},
+								"experience": {
+									"$ref": "#/$defs/__schema12"
+								},
+								"proficiencyBonus": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"alignment": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"armorClass": {
+									"$ref": "#/$defs/__schema12"
+								},
+								"armors": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/__schema20"
+									}
+								},
+								"hits": {
+									"type": "object",
+									"properties": {
+										"average": {
+											"$ref": "#/$defs/__schema12"
+										},
+										"formula": {
+											"$ref": "#/$defs/__schema9"
+										},
+										"sign": {
+											"$ref": "#/$defs/__schema9"
+										},
+										"bonus": {
+											"$ref": "#/$defs/__schema12"
+										},
+										"text": {
+											"$ref": "#/$defs/__schema9"
+										}
+									},
+									"required": [
+										"average"
+									],
+									"additionalProperties": false
+								},
+								"speed": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/__schema17"
+									}
+								},
+								"ability": {
+									"type": "object",
+									"properties": {
+										"str": {
+											"$ref": "#/$defs/__schema12"
+										},
+										"dex": {
+											"$ref": "#/$defs/__schema12"
+										},
+										"con": {
+											"$ref": "#/$defs/__schema12"
+										},
+										"int": {
+											"$ref": "#/$defs/__schema12"
+										},
+										"wiz": {
+											"$ref": "#/$defs/__schema12"
+										},
+										"cha": {
+											"$ref": "#/$defs/__schema12"
+										}
+									},
+									"required": [
+										"str",
+										"dex",
+										"con",
+										"int",
+										"wiz",
+										"cha"
+									],
+									"additionalProperties": false
+								},
+								"savingThrows": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"name": {
+												"$ref": "#/$defs/__schema9"
+											},
+											"shortName": {
+												"$ref": "#/$defs/__schema9"
+											},
+											"value": {
+												"$ref": "#/$defs/__schema12"
+											}
+										},
+										"required": [
+											"name",
+											"shortName",
+											"value"
+										],
+										"additionalProperties": false
+									}
+								},
+								"skills": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/__schema21"
+									}
+								},
+								"damageVulnerabilities": {
+									"$ref": "#/$defs/__schema19"
+								},
+								"damageResistances": {
+									"$ref": "#/$defs/__schema19"
+								},
+								"damageImmunities": {
+									"$ref": "#/$defs/__schema19"
+								},
+								"conditionImmunities": {
+									"$ref": "#/$defs/__schema19"
+								},
+								"senses": {
+									"type": "object",
+									"properties": {
+										"passivePerception": {
+											"$ref": "#/$defs/__schema9"
+										},
+										"senses": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"name": {
+														"$ref": "#/$defs/__schema9"
+													},
+													"value": {
+														"$ref": "#/$defs/__schema12"
+													}
+												},
+												"required": [
+													"name",
+													"value"
+												],
+												"additionalProperties": false
+											}
+										}
+									},
+									"required": [
+										"passivePerception"
+									],
+									"additionalProperties": false
+								},
+								"languages": {
+									"$ref": "#/$defs/__schema19"
+								},
+								"feats": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/__schema21"
+									}
+								},
+								"actions": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/__schema23"
+									}
+								},
+								"bonusActions": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/__schema23"
+									}
+								},
+								"reactions": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/__schema23"
+									}
+								},
+								"legendary": {
+									"$ref": "#/$defs/__schema24"
+								},
+								"mythic": {
+									"$ref": "#/$defs/__schema24"
+								},
+								"lair": {
+									"type": "object",
+									"properties": {
+										"description": {
+											"$ref": "#/$defs/__schema9"
+										},
+										"action": {
+											"$ref": "#/$defs/__schema9"
+										},
+										"effect": {
+											"$ref": "#/$defs/__schema9"
+										}
+									},
+									"required": [
+										"description",
+										"action",
+										"effect"
+									],
+									"additionalProperties": false
+								},
+								"description": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"tags": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/__schema18"
+									}
+								},
+								"environment": {
+									"$ref": "#/$defs/__schema19"
+								}
+							},
+							"required": [
+								"name",
+								"type",
+								"challengeRating",
+								"images"
+							],
+							"additionalProperties": false
+						}
+					},
+					"required": [
+						"entityId",
+						"canonicalId",
+						"packId",
+						"sourceId",
+						"ruleset",
+						"compatibleRulesets",
+						"aliases",
+						"provenance",
+						"kind",
+						"data"
+					],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"entityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"canonicalId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"packId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"sourceId": {
+							"$ref": "#/$defs/__schema1"
+						},
+						"ruleset": {
+							"$ref": "#/$defs/__schema2"
+						},
+						"compatibleRulesets": {
+							"$ref": "#/$defs/__schema4"
+						},
+						"aliases": {
+							"$ref": "#/$defs/__schema5"
+						},
+						"provenance": {
+							"$ref": "#/$defs/__schema7"
+						},
+						"kind": {
+							"type": "string",
+							"const": "spell"
+						},
+						"parentEntityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"data": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"$ref": "#/$defs/__schema8"
+								},
+								"source": {
+									"$ref": "#/$defs/__schema10"
+								},
+								"level": {
+									"$ref": "#/$defs/__schema12"
+								},
+								"school": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"additionalType": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"components": {
+									"type": "object",
+									"properties": {
+										"v": {
+											"type": "boolean"
+										},
+										"s": {
+											"type": "boolean"
+										},
+										"m": {
+											"$ref": "#/$defs/__schema9"
+										}
+									},
+									"additionalProperties": false
+								},
+								"id": {
+									"$ref": "#/$defs/__schema12"
+								},
+								"concentration": {
+									"type": "boolean"
+								},
+								"ritual": {
+									"type": "boolean"
+								},
+								"range": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"duration": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"time": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"classes": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/__schema25"
+									}
+								},
+								"subclasses": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/__schema25"
+									}
+								},
+								"description": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"upper": {
+									"$ref": "#/$defs/__schema9"
+								}
+							},
+							"required": [
+								"name",
+								"level",
+								"school",
+								"components",
+								"range",
+								"duration",
+								"time",
+								"description"
+							],
+							"additionalProperties": false
+						}
+					},
+					"required": [
+						"entityId",
+						"canonicalId",
+						"packId",
+						"sourceId",
+						"ruleset",
+						"compatibleRulesets",
+						"aliases",
+						"provenance",
+						"kind",
+						"data"
+					],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"entityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"canonicalId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"packId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"sourceId": {
+							"$ref": "#/$defs/__schema1"
+						},
+						"ruleset": {
+							"$ref": "#/$defs/__schema2"
+						},
+						"compatibleRulesets": {
+							"$ref": "#/$defs/__schema4"
+						},
+						"aliases": {
+							"$ref": "#/$defs/__schema5"
+						},
+						"provenance": {
+							"$ref": "#/$defs/__schema7"
+						},
+						"kind": {
+							"type": "string",
+							"const": "weapon"
+						},
+						"parentEntityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"data": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"$ref": "#/$defs/__schema8"
+								},
+								"source": {
+									"$ref": "#/$defs/__schema10"
+								},
+								"type": {
+									"$ref": "#/$defs/__schema16"
+								},
+								"damage": {
+									"type": "object",
+									"properties": {
+										"dice": {
+											"$ref": "#/$defs/__schema9"
+										},
+										"type": {
+											"$ref": "#/$defs/__schema9"
+										}
+									},
+									"required": [
+										"type"
+									],
+									"additionalProperties": false
+								},
+								"price": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"homebrew": {
+									"type": "boolean"
+								},
+								"weight": {
+									"$ref": "#/$defs/__schema12"
+								},
+								"special": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"description": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"properties": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"name": {
+												"$ref": "#/$defs/__schema9"
+											},
+											"url": {
+												"$ref": "#/$defs/__schema9"
+											},
+											"distance": {
+												"$ref": "#/$defs/__schema9"
+											},
+											"description": {
+												"$ref": "#/$defs/__schema9"
+											}
+										},
+										"required": [
+											"name",
+											"description"
+										],
+										"additionalProperties": false
+									}
+								}
+							},
+							"required": [
+								"name",
+								"type",
+								"damage",
+								"price",
+								"weight",
+								"properties"
+							],
+							"additionalProperties": false
+						}
+					},
+					"required": [
+						"entityId",
+						"canonicalId",
+						"packId",
+						"sourceId",
+						"ruleset",
+						"compatibleRulesets",
+						"aliases",
+						"provenance",
+						"kind",
+						"data"
+					],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"entityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"canonicalId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"packId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"sourceId": {
+							"$ref": "#/$defs/__schema1"
+						},
+						"ruleset": {
+							"$ref": "#/$defs/__schema2"
+						},
+						"compatibleRulesets": {
+							"$ref": "#/$defs/__schema4"
+						},
+						"aliases": {
+							"$ref": "#/$defs/__schema5"
+						},
+						"provenance": {
+							"$ref": "#/$defs/__schema7"
+						},
+						"kind": {
+							"type": "string",
+							"const": "armor"
+						},
+						"parentEntityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"data": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"$ref": "#/$defs/__schema8"
+								},
+								"source": {
+									"$ref": "#/$defs/__schema10"
+								},
+								"type": {
+									"$ref": "#/$defs/__schema16"
+								},
+								"armorClass": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"price": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"weight": {
+									"$ref": "#/$defs/__schema12"
+								},
+								"description": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"disadvantage": {
+									"type": "boolean"
+								},
+								"requirement": {
+									"$ref": "#/$defs/__schema12"
+								},
+								"duration": {
+									"$ref": "#/$defs/__schema9"
+								}
+							},
+							"required": [
+								"name",
+								"type",
+								"armorClass",
+								"price",
+								"weight",
+								"description",
+								"duration"
+							],
+							"additionalProperties": false
+						}
+					},
+					"required": [
+						"entityId",
+						"canonicalId",
+						"packId",
+						"sourceId",
+						"ruleset",
+						"compatibleRulesets",
+						"aliases",
+						"provenance",
+						"kind",
+						"data"
+					],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"entityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"canonicalId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"packId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"sourceId": {
+							"$ref": "#/$defs/__schema1"
+						},
+						"ruleset": {
+							"$ref": "#/$defs/__schema2"
+						},
+						"compatibleRulesets": {
+							"$ref": "#/$defs/__schema4"
+						},
+						"aliases": {
+							"$ref": "#/$defs/__schema5"
+						},
+						"provenance": {
+							"$ref": "#/$defs/__schema7"
+						},
+						"kind": {
+							"type": "string",
+							"const": "equipment"
+						},
+						"parentEntityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"data": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"$ref": "#/$defs/__schema8"
+								},
+								"source": {
+									"$ref": "#/$defs/__schema10"
+								},
+								"homebrew": {
+									"type": "boolean"
+								},
+								"price": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"weight": {
+									"$ref": "#/$defs/__schema12"
+								},
+								"description": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"categories": {
+									"$ref": "#/$defs/__schema19"
+								}
+							},
+							"required": [
+								"name",
+								"description",
+								"categories"
+							],
+							"additionalProperties": false
+						}
+					},
+					"required": [
+						"entityId",
+						"canonicalId",
+						"packId",
+						"sourceId",
+						"ruleset",
+						"compatibleRulesets",
+						"aliases",
+						"provenance",
+						"kind",
+						"data"
+					],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"entityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"canonicalId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"packId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"sourceId": {
+							"$ref": "#/$defs/__schema1"
+						},
+						"ruleset": {
+							"$ref": "#/$defs/__schema2"
+						},
+						"compatibleRulesets": {
+							"$ref": "#/$defs/__schema4"
+						},
+						"aliases": {
+							"$ref": "#/$defs/__schema5"
+						},
+						"provenance": {
+							"$ref": "#/$defs/__schema7"
+						},
+						"kind": {
+							"type": "string",
+							"const": "magic-item"
+						},
+						"parentEntityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"data": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"$ref": "#/$defs/__schema8"
+								},
+								"source": {
+									"$ref": "#/$defs/__schema10"
+								},
+								"type": {
+									"$ref": "#/$defs/__schema16"
+								},
+								"price": {
+									"$ref": "#/$defs/__schema28"
+								},
+								"rarity": {
+									"type": "object",
+									"properties": {
+										"type": {
+											"$ref": "#/$defs/__schema9"
+										},
+										"name": {
+											"$ref": "#/$defs/__schema9"
+										},
+										"short": {
+											"$ref": "#/$defs/__schema9"
+										}
+									},
+									"required": [
+										"type",
+										"name",
+										"short"
+									],
+									"additionalProperties": false
+								},
+								"customization": {
+									"type": "boolean"
+								},
+								"homebrew": {
+									"type": "boolean"
+								},
+								"description": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"detailType": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/__schema20"
+									}
+								},
+								"cost": {
+									"$ref": "#/$defs/__schema28"
+								},
+								"images": {
+									"$ref": "#/$defs/__schema19"
+								},
+								"detailCustomization": {
+									"$ref": "#/$defs/__schema19"
+								}
+							},
+							"required": [
+								"name",
+								"type",
+								"price",
+								"rarity",
+								"description"
+							],
+							"additionalProperties": false
+						}
+					},
+					"required": [
+						"entityId",
+						"canonicalId",
+						"packId",
+						"sourceId",
+						"ruleset",
+						"compatibleRulesets",
+						"aliases",
+						"provenance",
+						"kind",
+						"data"
+					],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"entityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"canonicalId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"packId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"sourceId": {
+							"$ref": "#/$defs/__schema1"
+						},
+						"ruleset": {
+							"$ref": "#/$defs/__schema2"
+						},
+						"compatibleRulesets": {
+							"$ref": "#/$defs/__schema4"
+						},
+						"aliases": {
+							"$ref": "#/$defs/__schema5"
+						},
+						"provenance": {
+							"$ref": "#/$defs/__schema7"
+						},
+						"kind": {
+							"type": "string",
+							"const": "feat"
+						},
+						"parentEntityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"data": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"$ref": "#/$defs/__schema8"
+								},
+								"source": {
+									"$ref": "#/$defs/__schema10"
+								},
+								"requirements": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"homebrew": {
+									"type": "boolean"
+								},
+								"description": {
+									"$ref": "#/$defs/__schema9"
+								}
+							},
+							"required": [
+								"name",
+								"requirements",
+								"description"
+							],
+							"additionalProperties": false
+						}
+					},
+					"required": [
+						"entityId",
+						"canonicalId",
+						"packId",
+						"sourceId",
+						"ruleset",
+						"compatibleRulesets",
+						"aliases",
+						"provenance",
+						"kind",
+						"data"
+					],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"entityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"canonicalId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"packId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"sourceId": {
+							"$ref": "#/$defs/__schema1"
+						},
+						"ruleset": {
+							"$ref": "#/$defs/__schema2"
+						},
+						"compatibleRulesets": {
+							"$ref": "#/$defs/__schema4"
+						},
+						"aliases": {
+							"$ref": "#/$defs/__schema5"
+						},
+						"provenance": {
+							"$ref": "#/$defs/__schema7"
+						},
+						"kind": {
+							"type": "string",
+							"const": "background"
+						},
+						"parentEntityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"data": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"$ref": "#/$defs/__schema8"
+								},
+								"source": {
+									"$ref": "#/$defs/__schema10"
+								},
+								"homebrew": {
+									"type": "boolean"
+								},
+								"associatedUrl": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"associatedHtml": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"skills": {
+									"$ref": "#/$defs/__schema19"
+								},
+								"toolOwnership": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"equipments": {
+									"$ref": "#/$defs/__schema19"
+								},
+								"startGold": {
+									"$ref": "#/$defs/__schema12"
+								},
+								"description": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"language": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"skillName": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"skillDescription": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"personalization": {
+									"$ref": "#/$defs/__schema9"
+								},
+								"personalizationTables": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"type": {
+												"$ref": "#/$defs/__schema9"
+											},
+											"name": {
+												"$ref": "#/$defs/__schema9"
+											},
+											"formula": {
+												"$ref": "#/$defs/__schema9"
+											},
+											"thead": {
+												"$ref": "#/$defs/__schema19"
+											},
+											"tbody": {
+												"type": "array",
+												"items": {
+													"$ref": "#/$defs/__schema19"
+												}
+											}
+										},
+										"required": [
+											"type",
+											"name",
+											"formula",
+											"thead",
+											"tbody"
+										],
+										"additionalProperties": false
+									}
+								}
+							},
+							"required": [
+								"name",
+								"skills",
+								"toolOwnership",
+								"equipments",
+								"startGold",
+								"description"
+							],
+							"additionalProperties": false
+						}
+					},
+					"required": [
+						"entityId",
+						"canonicalId",
+						"packId",
+						"sourceId",
+						"ruleset",
+						"compatibleRulesets",
+						"aliases",
+						"provenance",
+						"kind",
+						"data"
+					],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"entityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"canonicalId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"packId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"sourceId": {
+							"$ref": "#/$defs/__schema1"
+						},
+						"ruleset": {
+							"$ref": "#/$defs/__schema2"
+						},
+						"compatibleRulesets": {
+							"$ref": "#/$defs/__schema4"
+						},
+						"aliases": {
+							"$ref": "#/$defs/__schema5"
+						},
+						"provenance": {
+							"$ref": "#/$defs/__schema7"
+						},
+						"kind": {
+							"type": "string",
+							"const": "rule"
+						},
+						"parentEntityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"data": {
+							"$ref": "#/$defs/__schema29"
+						}
+					},
+					"required": [
+						"entityId",
+						"canonicalId",
+						"packId",
+						"sourceId",
+						"ruleset",
+						"compatibleRulesets",
+						"aliases",
+						"provenance",
+						"kind",
+						"data"
+					],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"entityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"canonicalId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"packId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"sourceId": {
+							"$ref": "#/$defs/__schema1"
+						},
+						"ruleset": {
+							"$ref": "#/$defs/__schema2"
+						},
+						"compatibleRulesets": {
+							"$ref": "#/$defs/__schema4"
+						},
+						"aliases": {
+							"$ref": "#/$defs/__schema5"
+						},
+						"provenance": {
+							"$ref": "#/$defs/__schema7"
+						},
+						"kind": {
+							"type": "string",
+							"const": "condition"
+						},
+						"parentEntityId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"data": {
+							"$ref": "#/$defs/__schema29"
+						}
+					},
+					"required": [
+						"entityId",
+						"canonicalId",
+						"packId",
+						"sourceId",
+						"ruleset",
+						"compatibleRulesets",
+						"aliases",
+						"provenance",
+						"kind",
+						"data"
+					],
+					"additionalProperties": false
+				}
+			]
+		},
+		{
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"provenance": {
+							"type": "string",
+							"enum": [
+								"user",
+								"legacy"
+							]
+						}
+					},
+					"required": [
+						"provenance"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"provenance": {
+							"type": "string",
+							"const": "imported"
+						},
+						"sourceId": {
+							"$ref": "#/$defs/__schema0"
+						},
+						"ruleset": {
+							"$ref": "#/$defs/__schema3"
+						}
+					},
+					"required": [
+						"provenance",
+						"sourceId",
+						"ruleset"
+					]
+				}
+			]
+		}
+	],
+	"$defs": {
+		"__schema0": {
+			"type": "string",
+			"pattern": "^[A-Za-z0-9][A-Za-z0-9:._-]{0,199}(?![\\s\\S])"
+		},
+		"__schema1": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/__schema0"
+				},
+				{
+					"type": "null"
+				}
+			]
+		},
+		"__schema2": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/__schema3"
+				},
+				{
+					"type": "null"
+				}
+			]
+		},
+		"__schema3": {
+			"type": "string",
+			"enum": [
+				"2014",
+				"2024"
+			]
+		},
+		"__schema4": {
+			"maxItems": 2,
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/__schema3"
+			}
+		},
+		"__schema5": {
+			"type": "array",
+			"items": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"legacy": {
+								"$ref": "#/$defs/__schema6"
+							},
+							"type": {
+								"type": "string",
+								"const": "ttg-url"
+							},
+							"value": {
+								"type": "string",
+								"pattern": "^(?:https?:\\/\\/(?:www\\.|new\\.)?ttg\\.club)?\\/(?!\\/)[^\\s\\\\?#]+(?:[?#][^\\s\\\\]*)?(?![\\s\\S])"
+							}
+						},
+						"required": [
+							"type",
+							"value"
+						],
+						"additionalProperties": false
+					},
+					{
+						"type": "object",
+						"properties": {
+							"legacy": {
+								"$ref": "#/$defs/__schema6"
+							},
+							"type": {
+								"type": "string",
+								"const": "internal-link"
+							},
+							"value": {
+								"type": "string",
+								"pattern": "^(?:dnd:)?\\/(?!\\/)[^\\s\\\\?#]+(?:[?#][^\\s\\\\]*)?(?![\\s\\S])"
+							}
+						},
+						"required": [
+							"type",
+							"value"
+						],
+						"additionalProperties": false
+					}
+				]
+			}
+		},
+		"__schema6": {
+			"type": "boolean"
+		},
+		"__schema7": {
+			"type": "string",
+			"enum": [
+				"user",
+				"imported",
+				"legacy"
+			]
+		},
+		"__schema8": {
+			"type": "object",
+			"properties": {
+				"rus": {
+					"$ref": "#/$defs/__schema9"
+				},
+				"eng": {
+					"$ref": "#/$defs/__schema9"
+				}
+			},
+			"required": [
+				"rus",
+				"eng"
+			],
+			"additionalProperties": false
+		},
+		"__schema9": {
+			"type": "string"
+		},
+		"__schema10": {
+			"type": "object",
+			"properties": {
+				"shortName": {
+					"$ref": "#/$defs/__schema9"
+				},
+				"name": {
+					"$ref": "#/$defs/__schema9"
+				},
+				"group": {
+					"type": "object",
+					"properties": {
+						"name": {
+							"$ref": "#/$defs/__schema9"
+						},
+						"shortName": {
+							"$ref": "#/$defs/__schema9"
+						}
+					},
+					"required": [
+						"name",
+						"shortName"
+					],
+					"additionalProperties": false
+				},
+				"homebrew": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"shortName",
+				"name",
+				"group"
+			],
+			"additionalProperties": false
+		},
+		"__schema11": {
+			"$ref": "#/$defs/__schema12"
+		},
+		"__schema12": {
+			"type": "number"
+		},
+		"__schema13": {
+			"$ref": "#/$defs/__schema9"
+		},
+		"__schema14": {
+			"$ref": "#/$defs/__schema9"
+		},
+		"__schema15": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"$ref": "#/$defs/__schema8"
+				},
+				"source": {
+					"$ref": "#/$defs/__schema10"
+				},
+				"abilities": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"key": {
+								"$ref": "#/$defs/__schema9"
+							},
+							"name": {
+								"$ref": "#/$defs/__schema9"
+							},
+							"shortName": {
+								"$ref": "#/$defs/__schema9"
+							},
+							"value": {
+								"$ref": "#/$defs/__schema12"
+							}
+						},
+						"required": [
+							"key",
+							"name",
+							"shortName",
+							"value"
+						],
+						"additionalProperties": false
+					}
+				},
+				"type": {
+					"$ref": "#/$defs/__schema16"
+				},
+				"image": {
+					"$ref": "#/$defs/__schema9"
+				},
+				"group": {
+					"$ref": "#/$defs/__schema16"
+				},
+				"description": {
+					"$ref": "#/$defs/__schema9"
+				},
+				"size": {
+					"$ref": "#/$defs/__schema9"
+				},
+				"speed": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/__schema17"
+					}
+				},
+				"skills": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/__schema18"
+					}
+				},
+				"additionalSections": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"title": {
+								"$ref": "#/$defs/__schema9"
+							},
+							"html": {
+								"$ref": "#/$defs/__schema9"
+							}
+						},
+						"required": [
+							"title",
+							"html"
+						],
+						"additionalProperties": false
+					}
+				}
+			},
+			"required": [
+				"name",
+				"abilities",
+				"type",
+				"description",
+				"size",
+				"speed",
+				"skills"
+			],
+			"additionalProperties": false
+		},
+		"__schema16": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"$ref": "#/$defs/__schema9"
+				},
+				"order": {
+					"$ref": "#/$defs/__schema12"
+				}
+			},
+			"required": [
+				"name"
+			],
+			"additionalProperties": false
+		},
+		"__schema17": {
+			"type": "object",
+			"properties": {
+				"value": {
+					"$ref": "#/$defs/__schema12"
+				},
+				"name": {
+					"$ref": "#/$defs/__schema9"
+				},
+				"additional": {
+					"$ref": "#/$defs/__schema9"
+				}
+			},
+			"additionalProperties": false
+		},
+		"__schema18": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"$ref": "#/$defs/__schema9"
+				},
+				"description": {
+					"$ref": "#/$defs/__schema9"
+				}
+			},
+			"required": [
+				"name",
+				"description"
+			],
+			"additionalProperties": false
+		},
+		"__schema19": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/__schema9"
+			}
+		},
+		"__schema20": {
+			"anyOf": [
+				{
+					"type": "object",
+					"properties": {
+						"name": {
+							"$ref": "#/$defs/__schema9"
+						},
+						"type": {
+							"$ref": "#/$defs/__schema9"
+						},
+						"url": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/__schema9"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"required": [
+						"name",
+						"type",
+						"url"
+					],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"name": {
+							"$ref": "#/$defs/__schema9"
+						},
+						"type": {
+							"$ref": "#/$defs/__schema9"
+						},
+						"url": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/__schema9"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"entityId": {
+							"$ref": "#/$defs/__schema0"
+						}
+					},
+					"required": [
+						"name",
+						"type",
+						"entityId"
+					],
+					"additionalProperties": false
+				}
+			]
+		},
+		"__schema21": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"$ref": "#/$defs/__schema9"
+				},
+				"value": {
+					"$ref": "#/$defs/__schema22"
+				}
+			},
+			"required": [
+				"name",
+				"value"
+			],
+			"additionalProperties": false
+		},
+		"__schema22": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/__schema9"
+				},
+				{
+					"$ref": "#/$defs/__schema12"
+				}
+			]
+		},
+		"__schema23": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"$ref": "#/$defs/__schema9"
+				},
+				"value": {
+					"$ref": "#/$defs/__schema22"
+				},
+				"entityUrl": {
+					"$ref": "#/$defs/__schema9"
+				},
+				"weaponUrl": {
+					"$ref": "#/$defs/__schema9"
+				},
+				"entityId": {
+					"$ref": "#/$defs/__schema0"
+				},
+				"weaponEntityId": {
+					"$ref": "#/$defs/__schema0"
+				}
+			},
+			"required": [
+				"name",
+				"value"
+			],
+			"additionalProperties": false
+		},
+		"__schema24": {
+			"type": "object",
+			"properties": {
+				"list": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/__schema21"
+					}
+				},
+				"count": {
+					"$ref": "#/$defs/__schema12"
+				},
+				"description": {
+					"$ref": "#/$defs/__schema9"
+				}
+			},
+			"required": [
+				"list",
+				"count",
+				"description"
+			],
+			"additionalProperties": false
+		},
+		"__schema25": {
+			"anyOf": [
+				{
+					"type": "object",
+					"properties": {
+						"name": {
+							"$ref": "#/$defs/__schema9"
+						},
+						"url": {
+							"$ref": "#/$defs/__schema9"
+						},
+						"icon": {
+							"$ref": "#/$defs/__schema26"
+						},
+						"class": {
+							"$ref": "#/$defs/__schema27"
+						}
+					},
+					"required": [
+						"name",
+						"url"
+					],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"name": {
+							"$ref": "#/$defs/__schema9"
+						},
+						"url": {
+							"$ref": "#/$defs/__schema9"
+						},
+						"icon": {
+							"$ref": "#/$defs/__schema26"
+						},
+						"class": {
+							"$ref": "#/$defs/__schema27"
+						},
+						"entityId": {
+							"$ref": "#/$defs/__schema0"
+						}
+					},
+					"required": [
+						"name",
+						"entityId"
+					],
+					"additionalProperties": false
+				}
+			]
+		},
+		"__schema26": {
+			"$ref": "#/$defs/__schema9"
+		},
+		"__schema27": {
+			"$ref": "#/$defs/__schema9"
+		},
+		"__schema28": {
+			"type": "object",
+			"properties": {
+				"dmg": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/__schema9"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"xge": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/__schema9"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": [
+				"dmg",
+				"xge"
+			],
+			"additionalProperties": false
+		},
+		"__schema29": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"$ref": "#/$defs/__schema8"
+				},
+				"source": {
+					"$ref": "#/$defs/__schema10"
+				},
+				"order": {
+					"$ref": "#/$defs/__schema12"
+				},
+				"description": {
+					"$ref": "#/$defs/__schema9"
+				},
+				"group": {
+					"$ref": "#/$defs/__schema9"
+				},
+				"icon": {
+					"$ref": "#/$defs/__schema9"
+				}
+			},
+			"required": [
+				"name"
+			],
+			"additionalProperties": false
+		}
+	}
+}
