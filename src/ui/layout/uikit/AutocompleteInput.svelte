@@ -20,7 +20,7 @@
 	}: Props = $props();
 
 	let showDropdown = $state(false);
-	let filteredItems = $state<T[]>([]);
+	let filteredItems = $derived(!value.trim() ? items : items.filter(item => activeFilterFn(item, value)));
 	let selectedIndex = $state(0);
 	let inputElement: HTMLInputElement | undefined = $state();
 	let containerElement: HTMLDivElement | undefined = $state();
@@ -38,22 +38,12 @@
 	function handleFocus() {
 		if (disabled) return;
 		showDropdown = true;
-		filterItems(value);
 	}
 
 	function handleInput(event: Event) {
 		const newValue = (event.target as HTMLInputElement).value;
 		value = newValue;
 		onchange?.(newValue);
-		filterItems(newValue);
-	}
-
-	function filterItems(query: string) {
-		if (!query.trim()) {
-			filteredItems = items;
-		} else {
-			filteredItems = items.filter(item => activeFilterFn(item, query));
-		}
 		selectedIndex = 0;
 	}
 
