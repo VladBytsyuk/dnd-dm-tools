@@ -82,3 +82,36 @@ interface EntityRecord<K extends EntityKind> {
 | [DmScreenItem](../../src/domain/models/dm_screen/DmScreenItem.ts) | Заменить `parentUrl` связью с разделом. Сохранять порядок и иерархию через ссылки. |
 
 Перед завершением этапа моделей сверить каждый записываемый через UI и MCP тип с этой матрицей. Новый пользовательский объект, который можно сохранить или использовать в кампании, должен получить конкретный тип и схему до выпуска.
+
+
+## Исходная матрица этапа 0
+
+Снимок кода и документации: `ece80e3b18aa5e760e1f34a2388658b7d05a0eb0` (`origin/feature/version-2.0`). Рабочее дерево при начале сверки было чистым. Таблицы 2.0 ниже — проект [DDL](schemas/database-v2.sql), не существующее runtime-хранилище. Для всех строк проверка переноса означает заполненный пример, импорт, чтение, правку, сохранение и сравнение повторного экспорта по [аудиту](DATABASE_FIELD_AUDIT.md#проверка-перед-переводом-репозиториев).
+
+Обозначения: **каталог 1.x** — общая SQL.js БД `DB`, Small/Full DAO, `SeedStore` и bundled seed; чтение полного объекта через репозиторий, при отсутствии — TTG, запись через `putItem` и SQL stores. UI — соответствующие Feature, SidePanel, редактор и Markdown processor; MCP — только перечисленные в `McpEntitySchemas.ts` типы. Все каталоги используют собственные DAO и репозитории с именами из таблицы; ссылки на конкретный код: [фабрики](../../src/data/repositories/factories.ts), [seed](../../src/data/services/seedServices.ts), [MCP](../../src/data/mcp/McpEntitySchemas.ts). Наличие редактора или MCP не означает готовности импорта пакета.
+
+| Тип 2.0 | Модель и текущее хранилище | Чтение / запись и потребители | Будущие таблицы |
+| --- | --- | --- | --- |
+| monster | `SmallMonster`/`FullMonster`; каталог 1.x | `BestiaryRepository` / `putItem`; UI, Markdown, выбор существа, трекер, MCP | `entities`, `monsters`, `monster_*`, `entity_refs` |
+| spell | `SmallSpell`/`FullSpell`; каталог 1.x | `SpellbookRepository` / `putItem`; UI, Markdown, выбор заклинания, MCP | `entities`, `spells`, `entity_refs` |
+| weapon | `SmallWeapon`/`FullWeapon`; каталог 1.x | `ArsenalRepository` / `putItem`; UI, Markdown, MCP | `entities`, `weapons`, `weapon_properties`, `entity_refs` |
+| armor | `SmallArmor`/`FullArmor`; каталог 1.x | `ArmoryRepository` / `putItem`; UI, Markdown, MCP | `entities`, `armor`, `entity_refs` |
+| equipment | `SmallItem`/`FullItem`; каталог 1.x | `EquipmentRepository` / `putItem`; UI, Markdown, MCP | `entities`, `equipment`, `equipment_categories`, `entity_refs` |
+| magic-item | `SmallArtifact`/`FullArtifact`; каталог 1.x | `ArtifactoryRepository` / `putItem`; UI, Markdown, MCP | `entities`, `magic_items`, `magic_item_options`, `entity_refs` |
+| background | `SmallBackground`/`FullBackground`; каталог 1.x, TTG HTML | `BackgroundRepository` / `putItem`; UI, Markdown, MCP | `entities`, `backgrounds`, `background_grants`, `background_tables`, `background_table_cells`, `entity_refs` |
+| feat | `SmallFeat`/`FullFeat`; каталог 1.x | `FeatsRepository` / `putItem`; UI, Markdown, MCP | `entities`, `feats`, `entity_refs` |
+| class / subclass | `SmallClass`/`FullClass`, архетип в той же модели; каталог 1.x, TTG HTML | `ClassesRepository` / `putItem`; UI и Markdown, ссылки заклинаний; текущий MCP не поддерживает | `entities`, `classes`, `subclasses`, `class_features`, `subclass_features`, `entity_refs` |
+| race / subrace | `SmallRace`/`FullRace`, дерево подрас; каталог 1.x | `RacesRepository` / `putItem`; UI, Markdown, MCP | `entities`, `races`, `subraces`, `race_traits`, `subrace_traits`, `entity_refs` |
+| rule-group / rule / condition | `DmScreenItem`; seed и `DmScreenGroupSqlTableDao` в БД 1.x, описание TTG | `DmScreenRepository` / store; экран мастера, Markdown и состояния трекера; текущий MCP не поддерживает | `entities`, `rule_groups`, `rules`, `conditions`, `entity_refs` |
+| adventure | `Adventure`; `media_entities` в БД 1.x | `MediaStore` / `MediaSqlDao.write`; панели медиа, редактор графа, Markdown snapshot, MCP | `entities`, `adventures`, `adventure_scenes`, `adventure_edges`, `entity_refs` |
+| scene | `MediaScene`; `media_entities` 1.x | `MediaStore` / `MediaSqlDao.write`; панели и граф, Markdown snapshot, MCP | `entities`, `scenes`, `entity_refs` |
+| playlist | `Playlist`, `PlaylistItem`; `media_entities` 1.x | `MediaStore` / `MediaSqlDao.write`; проигрыватель, панели, Markdown snapshot, MCP | `entities`, `playlists`, `playlist_items`, `entity_refs` |
+| track | `MediaTrack`; `media_entities` 1.x | `MediaStore` / `MediaSqlDao.write`; проигрыватель, сцены, Markdown snapshot, MCP | `entities`, `tracks`, `entity_refs` |
+| asset | `AudioAsset`; метаданные в `media_state` БД 1.x, байты в Vault; изображения также через пути/URL | `MediaStore`, Vault / редактирование медиа и файлы Vault; проигрыватель, карточки, MCP list audio; отдельной пакетной сущности пока нет | `entities`, `assets`, `draft_assets`, `entity_refs` |
+| note | файл Markdown в Vault, отдельной пакетной модели нет | Obsidian Vault / редактор Obsidian; `notePath` сцен и приключений, `note_link_processor`; MCP пакетные заметки не поддерживает | `entities`, `notes`, `entity_refs` |
+| encounter | `Encounter`, `EncounterParticipant`; активный `EncounterManager` в памяти, сохранённый YAML-блок в заметке | трекер / команда вставки блока `encounter`; Markdown processor, бестиарий, состояния, Owlbear; отдельного SQL-репозитория и MCP нет | `entities`, `encounters`, `encounter_participants`, `encounter_participant_values`, `encounter_participant_conditions`, `entity_refs` |
+| character-sheet | `SmallCharacterSheet`/`FullCharacterSheet`, `CharacterData`; `CharacterSheetSqlTableDao` в БД 1.x, внешний LSS | `CharacterSheetRepository` / `putItem`, загрузка LSS; UI, Markdown, трекер; MCP не поддерживает | `entities`, `character_sheets`, `character_*`, `entity_refs` |
+
+Границы: `MediaSqlDao` сохраняет JSON записей и метаданные, а не байты аудио. Markdown-блоки `track`, `playlist`, `scene`, `adventure` несут `MediaSnapshot` с путями; блок `encounter` — YAML-снимок, не пакетную ссылку. Ссылки заметок сейчас распознают `dnd:/…`, тогда как контракт 2.0 использует `dnd:<entityId>`. Активный трекер, настройки, избранное, журнал MCP и состояние проигрывателя не являются автоматически пакетными сущностями; для избранного и MCP в DDL предусмотрены локальные `favorites` и `mcp_operations`. MCP сейчас поддерживает девять видов справочников и четыре медиа-вида, но не классы, экран мастера, встречи, листы, заметки или отдельные вложения.
+
+Справочные Small seed импортируются через `src/assets/data`, `seedServices` и `DatabaseSeedOrchestrator`. При чтении Full `SimpleRepository` сначала использует SQL, затем `TtgService`; классы и предыстории дополнительно получают HTML, расы — дерево, экран мастера — описание через TTG. Эти пути, кэши Full и пользовательские записи совместно используют `DB` 1.x. Удаление TTG и изоляция новой БД — задачи последующих этапов.
