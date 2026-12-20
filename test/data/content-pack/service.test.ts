@@ -1,5 +1,8 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
+import { mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import initSqlJs from "sql.js";
 import { describe, expect, it } from "vitest";
 import { V2Database } from "../../../src/data/content-pack/database";
@@ -83,7 +86,7 @@ describe("SQLite v2 content packs", () => {
     it("round trips all five kinds, lossless fields, SQL filters, media bytes and a new draft asset between two profiles", async () => {
         const { db, service, storage } = await open();
         const originalBytes = Uint8Array.of(0, 255, 9, 17, 0);
-        const newBytes = Uint8Array.of(4, 19, 0, 235);
+        const expectedNewBytes = Uint8Array.of(4, 19, 0, 235);
         const startingSpell = spell("story");
         startingSpell.data.classes = [
             { entityId: "classes:wizard", label: "", icon: "", class: "" },
@@ -129,11 +132,22 @@ describe("SQLite v2 content packs", () => {
         await service.edit(note("story", editedMarkdown), service.get("story:note")!.revision);
         const newAsset: PackEntity = {
             entityId: "story:battle", kind: "asset", name: { en: "Battle" },
-            data: { fileName: "battle.wav", mediaType: "audio/wav", byteLength: newBytes.byteLength },
+            data: { fileName: "battle.wav", mediaType: "audio/wav", byteLength: expectedNewBytes.byteLength },
         };
-        await service.edit(newAsset, undefined, newBytes);
-        const expectedNewBytes = newBytes.slice();
-        newBytes.fill(0);
+        const vault = await mkdtemp(join(tmpdir(), "dnd-v2-vault-"));
+        try {
+            const sourcePath = join(vault, newAsset.data.fileName);
+            await writeFile(sourcePath, expectedNewBytes);
+            const input = await readFile(sourcePath);
+            await service.edit(newAsset, undefined, input);
+            await unlink(sourcePath);
+            input.fill(0);
+            await expect(readFile(sourcePath)).rejects.toMatchObject({ code: "ENOENT" });
+        } finally {
+            await rm(vault, { recursive: true, force: true });
+        }
+        const editedScene: PackEntity = { ...scene, data: { ...scene.data, description: "[Перейти к заметке](dnd:story:note)", campaignName: "Туманные земли" } };
+        await service.edit(editedScene, service.get("story:scene")!.revision);
         const updatedTrack: PackEntity = { ...track, data: { ...track.data, combatAudioId: "story:battle" } };
         await service.edit(updatedTrack, service.get("story:track")!.revision);
         expect(await service.exportPack("story")).toEqual(original);
@@ -162,7 +176,7 @@ describe("SQLite v2 content packs", () => {
         const fresh = await open();
         await fresh.service.importPack(exported);
         expect(fresh.service.get("story:spark")?.entity).toEqual({ ...startingSpell, data: { ...startingSpell.data, level: 4 } });
-        expect(fresh.service.get("story:scene")?.entity).toEqual(scene);
+        expect(fresh.service.get("story:scene")?.entity).toEqual(editedScene);
         expect(fresh.service.get("story:note")?.entity).toEqual(note("story", editedMarkdown));
         expect(fresh.service.get("story:track")?.entity).toEqual(updatedTrack);
         expect(await fresh.service.asset("story:audio")).toEqual(originalBytes);
