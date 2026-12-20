@@ -421,6 +421,9 @@
         "description": {
           "type": "string"
         },
+        "campaignName": {
+          "type": "string"
+        },
         "noteId": {
           "$ref": "#/$defs/entityId"
         },
