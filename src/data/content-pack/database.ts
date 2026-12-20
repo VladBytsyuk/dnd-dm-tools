@@ -1,0 +1,210 @@
+import type { Database, SqlJsStatic } from 'sql.js';
+import { sha256, type PackStorage } from './storage';
+
+interface Generation {
+    number: number;
+    path: string;
+    byteLength: number;
+    sha256: string;
+}
+
+const writers = new Set<string>();
+const storageWriters = new WeakSet<PackStorage>();
+const generationPattern = /^database\.(\d+)\.(\d+)\.([a-f0-9]{64})\.sqlite$/;
+
+function setForeignKeys(database: Database) {
+    database.run('PRAGMA foreign_keys = ON');
+}
+
+function exportDatabase(database: Database): Uint8Array {
+    const bytes = database.export();
+    setForeignKeys(database);
+    return bytes;
+}
+
+function readGeneration(path: string): Generation | undefined {
+    const match = generationPattern.exec(path);
+    if (!match) return undefined;
+    const number = Number(match[1]);
+    const byteLength = Number(match[2]);
+    if (!Number.isSafeInteger(number) || number <= 0 || !Number.isSafeInteger(byteLength) || byteLength <= 0) return undefined;
+    return { path, number, byteLength, sha256: match[3] };
+}
+
+function matches(generation: Generation, bytes: Uint8Array | undefined): bytes is Uint8Array {
+    return bytes?.byteLength === generation.byteLength && sha256(bytes) === generation.sha256;
+}
+
+function acquireWriter(storage: PackStorage): () => void {
+    const key = storage.writerKey;
+    if (storageWriters.has(storage) || (key && writers.has(key))) {
+        throw new Error('The SQLite v2 storage already has a writer');
+    }
+    storageWriters.add(storage);
+    if (key) writers.add(key);
+    return () => {
+        storageWriters.delete(storage);
+        if (key) writers.delete(key);
+    };
+}
+
+export class V2Database {
+    private queue: Promise<void> = Promise.resolve();
+    private closing?: Promise<void>;
+    private unavailable = false;
+
+    private constructor(
+        private readonly SQL: SqlJsStatic,
+        private readonly storage: PackStorage,
+        private readonly releaseWriter: () => void,
+        private live: Database,
+        private liveBytes: Uint8Array,
+        private current: Generation | undefined,
+        private generationNumber: number,
+    ) {}
+
+    static async open(SQL: SqlJsStatic, storage: PackStorage, schema: string): Promise<V2Database> {
+        const releaseWriter = acquireWriter(storage);
+        let database: Database | undefined;
+        try {
+            const generations = (await storage.list('')).map(readGeneration)
+                .filter((generation): generation is Generation => generation !== undefined)
+                .sort((a, b) => b.number - a.number);
+            for (const generation of generations) {
+                const bytes = await storage.read(generation.path);
+                if (!matches(generation, bytes)) continue;
+
+                try {
+                    database = new SQL.Database(bytes);
+                    setForeignKeys(database);
+                    if (database.exec('PRAGMA quick_check')[0]?.values[0]?.[0] === 'ok') {
+                        database.run('PRAGMA query_only = ON');
+                        return new V2Database(SQL, storage, releaseWriter, database, bytes, generation, generations[0].number);
+                    }
+                } catch {
+                    // An unreadable SQLite image cannot be selected even if its file matches the filename.
+                }
+                database?.close();
+                database = undefined;
+            }
+            if (generations.length) throw new Error('No intact SQLite v2 generation is available');
+
+            database = new SQL.Database();
+            database.run(schema);
+            setForeignKeys(database);
+            const bytes = exportDatabase(database);
+            const store = new V2Database(SQL, storage, releaseWriter, database, bytes, undefined, 0);
+            await store.persist(database, bytes);
+            return store;
+        } catch (error) {
+            database?.close();
+            releaseWriter();
+            throw error;
+        }
+    }
+
+    read<T>(reader: (database: Database) => T): T {
+        if (this.closing) throw new Error('SQLite v2 storage is closing');
+        return reader(this.live);
+    }
+
+    write<T>(writer: (database: Database) => T | Promise<T>): Promise<T> {
+        if (this.closing) return Promise.reject(new Error('SQLite v2 storage is closing'));
+        const operation = this.queue.then(async () => {
+            if (this.unavailable) throw new Error('SQLite v2 publication is unresolved. Reopen the storage before writing.');
+            const candidate = new this.SQL.Database(this.liveBytes);
+            try {
+                setForeignKeys(candidate);
+                candidate.run('BEGIN');
+                const result = await writer(candidate);
+                candidate.run('COMMIT');
+                await this.persist(candidate, exportDatabase(candidate));
+                return result;
+            } finally {
+                if (candidate !== this.live) candidate.close();
+            }
+        });
+        this.queue = operation.then(() => undefined, () => undefined);
+        return operation;
+    }
+
+    close(): Promise<void> {
+        this.closing ??= this.queue.finally(() => {
+            try {
+                this.live.close();
+            } finally {
+                this.releaseWriter();
+            }
+        });
+        return this.closing;
+    }
+
+    private async persist(candidate: Database, bytes: Uint8Array): Promise<void> {
+        const number = ++this.generationNumber;
+        const digest = sha256(bytes);
+        const generation = {
+            path: `database.${number}.${bytes.byteLength}.${digest}.sqlite`,
+            number,
+            byteLength: bytes.byteLength,
+            sha256: digest,
+        };
+        let writeError: unknown;
+        let writeInterrupted = false;
+        try {
+            await this.storage.write(generation.path, bytes);
+        } catch (error) {
+            writeInterrupted = true;
+            writeError = error;
+        }
+
+        let written: Uint8Array | undefined;
+        try {
+            written = await this.storage.read(generation.path);
+        } catch {
+            // The file may already have been installed. Prevent a second
+            // write based on a state that we can no longer verify.
+            this.unavailable = true;
+            throw new Error('Could not determine which SQLite v2 generation was published');
+        }
+        if (!matches(generation, written)) {
+            if (writeInterrupted) throw writeError;
+            throw new Error('SQLite v2 snapshot failed readback verification');
+        }
+
+        const previous = this.current;
+        if (writeInterrupted) {
+            try {
+                await this.storage.confirm?.(generation.path);
+            } catch (error) {
+                // Keep reads consistent with the file recovery would select,
+                // but do not confirm this operation or permit further writes.
+                this.select(candidate, bytes, generation);
+                this.unavailable = true;
+                throw error;
+            }
+        }
+        this.select(candidate, bytes, generation);
+
+        // Keep the prior confirmed generation. Cleanup cannot affect the
+        // result and ignores paths that belong to packages or attachments.
+        if (previous) {
+            try {
+                const paths = await this.storage.list('');
+                await Promise.all(paths.map(async path => {
+                    const obsolete = readGeneration(path);
+                    if (obsolete && obsolete.number < previous.number) await this.storage.remove(path);
+                }));
+            } catch {
+                // Startup skips incomplete generations, including after cleanup failure.
+            }
+        }
+    }
+
+    private select(candidate: Database, bytes: Uint8Array, generation: Generation) {
+        candidate.run('PRAGMA query_only = ON');
+        if (this.live !== candidate) this.live.close();
+        this.live = candidate;
+        this.liveBytes = bytes;
+        this.current = generation;
+    }
+}
