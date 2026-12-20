@@ -1,7 +1,7 @@
 import { Component, MarkdownRenderer, Modal, Setting, type App } from "obsidian";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { entityIdSchema, packEntitySchema, type PackEntity } from "../../../domain/content-pack";
-import { PackDeletionConflict, type ContentPackService } from "../../../data/content-pack/service";
+import { PackDeletionConflict, PackReplacementConfirmationRequired, type ContentPackService } from "../../../data/content-pack/service";
 
 type EntityKind = PackEntity["kind"];
 
@@ -42,13 +42,8 @@ export class ContentPackModal extends Modal {
     onOpen(): void {
         this.opened = true;
         this.setTitle("Каталог пакетов 2.0");
-        const importFile = this.fileInput(this.contentEl, "Импортировать пакет", ".dndpack", async file => {
-            const { manifest, diagnostics } = await this.service.importPack(new Uint8Array(await file.arrayBuffer()));
-            this.renderList();
-            return diagnostics.length
-                ? `Пакет «${manifest.title}» импортирован. Недоступных ссылок: ${diagnostics.length}.`
-                : `Пакет «${manifest.title}» импортирован.`;
-        });
+        const importFile = this.fileInput(this.contentEl, "Импортировать пакет", ".dndpack",
+            async file => this.importBytes(new Uint8Array(await file.arrayBuffer())));
         new Setting(this.contentEl).setName("Пакет").addButton(button => button
             .setButtonText("Импортировать файл").onClick(() => importFile.click()));
 
@@ -373,7 +368,23 @@ export class ContentPackModal extends Modal {
         this.urls.clear();
     }
 
-    private fileInput(host: HTMLElement, label: string, accept: string, read: (file: File) => Promise<string>): HTMLInputElement {
+    private async importBytes(bytes: Uint8Array, replace = false): Promise<string | void> {
+        try {
+            const { manifest, diagnostics } = await this.service.importPack(bytes, { replace });
+            this.renderList();
+            if (replace && this.selected.startsWith(`${manifest.packId}:`)) this.renderCard();
+            return diagnostics.length
+                ? `Пакет «${manifest.title}» импортирован. Недоступных ссылок: ${diagnostics.length}.`
+                : `Пакет «${manifest.title}» импортирован.`;
+        } catch (error) {
+            if (!(error instanceof PackReplacementConfirmationRequired) || !this.opened || !this.conflicts) throw error;
+            new Setting(this.conflicts).setName(error.message)
+                .addButton(button => button.setButtonText("Заменить").onClick(() => this.run(() => this.importBytes(bytes, true))))
+                .addButton(button => button.setButtonText("Отмена").onClick(() => this.run(async () => "Замена отменена.")));
+        }
+    }
+
+    private fileInput(host: HTMLElement, label: string, accept: string, read: (file: File) => Promise<string | void>): HTMLInputElement {
         const input = host.createEl("input", { type: "file", attr: { accept, "aria-label": label } });
         input.hidden = true;
         input.addEventListener("change", () => {

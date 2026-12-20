@@ -83,6 +83,60 @@ function changeSpell(service: ContentPackService, level: number) {
 }
 
 describe("SQLite v2 content packs", () => {
+    it("requires confirmation only for an eligible replacement and checks for newer local edits again", async () => {
+        const { db, service, storage, original } = await basic();
+        const updated = await encode({ ...manifest("story"), version: 2 }, [spell("story")]);
+        const files = Array.from(storage.files.keys());
+        await expect(service.importPack(updated)).rejects.toMatchObject({
+            name: "PackReplacementConfirmationRequired",
+            installedVersion: 1,
+            incoming: expect.objectContaining({ packId: "story", version: 2 }),
+        });
+        expect(Array.from(storage.files.keys())).toEqual(files);
+        expect(await service.exportPack("story")).toEqual(original);
+        await changeSpell(service, 4);
+        await expect(service.importPack(updated, { replace: true })).rejects.toThrow("локальные правки");
+        expect(service.list({ levels: [4] })).toHaveLength(1);
+        await service.save("story", "publish-edits");
+        await expect(service.importPack(updated, { replace: true })).rejects.toThrow("более новой версии той же редакции");
+        const otherEdition = await encode({ ...manifest("story", "2014"), version: 3 }, [spell("story")]);
+        await expect(service.importPack(otherEdition)).rejects.toThrow("более новой версии той же редакции");
+        const eligible = await encode({ ...manifest("story"), version: 3 }, [spell("story")]);
+        await expect(service.importPack(eligible, { replace: true })).resolves.toMatchObject({ manifest: { version: 3 } });
+        expect(await service.exportPack("story")).toEqual(eligible);
+
+        const concurrent = await encode({ ...manifest("story"), version: 4 }, [spell("story")]);
+        storage.beforeWrite = async path => {
+            if (path.endsWith(".dndpack")) await changeSpell(service, 5);
+        };
+        await expect(service.importPack(concurrent, { replace: true })).rejects.toThrow("локальные правки");
+        expect(service.list({ levels: [5] })).toHaveLength(1);
+        expect(await service.exportPack("story")).toEqual(eligible);
+        await db.close();
+    });
+
+    it("blocks replacement while a link in another package can be restored by undoing deletion", async () => {
+        const { db, service, original } = await basic();
+        const linkedNote = note("outside", "\n[Искра](dnd:story:spark)");
+        await service.importPack(await encode(manifest("outside", "2024", ["story"]), [linkedNote]));
+        await service.setCatalog("2024", "outside", false);
+        await service.remove(linkedNote.entityId);
+        const replacement = await encode({ ...manifest("story"), version: 2 }, [note("story", "")]);
+
+        await expect(service.importPack(replacement, { replace: true })).rejects.toMatchObject({
+            uses: [{ sourceId: linkedNote.entityId, targetId: "story:spark", field: "data.markdown@2:1" }],
+        });
+        expect(await service.exportPack("story")).toEqual(original);
+        await service.undoDelete(linkedNote.entityId);
+        await expect(service.importPack(replacement, { replace: true })).rejects.toBeInstanceOf(PackDeletionConflict);
+        await service.remove(linkedNote.entityId);
+        await service.save("outside", "remove-source");
+        await service.importPack(replacement, { replace: true });
+        expect(service.get("story:spark")).toBeUndefined();
+        expect(await service.exportPack("story")).toEqual(replacement);
+        await db.close();
+    });
+
     it("round trips all five kinds, lossless fields, SQL filters, media bytes and a new draft asset between two profiles", async () => {
         const { db, service, storage } = await open();
         const originalBytes = Uint8Array.of(0, 255, 9, 17, 0);

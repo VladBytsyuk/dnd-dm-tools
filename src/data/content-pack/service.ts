@@ -48,6 +48,13 @@ export class PackFileUnavailable extends Error {
     }
 }
 
+export class PackReplacementConfirmationRequired extends Error {
+    constructor(readonly installedVersion: number, readonly incoming: PackManifest) {
+        super(`Заменить пакет «${incoming.title}» версии ${installedVersion} на версию ${incoming.version}?`);
+        this.name = "PackReplacementConfirmationRequired";
+    }
+}
+
 class StalePublication extends Error {
     constructor() {
         super("Пакет изменился во время сборки. Повторите сохранение.");
@@ -121,16 +128,36 @@ function markChange(db: Database, [packId, localId]: [string, string], kind: str
     db.run("UPDATE packs SET draft_generation = draft_generation + 1 WHERE pack_id = ?", [packId]);
 }
 
+function checkReplacement(db: Database, current: InstalledPack, incoming: PackManifest, confirmed: boolean): void {
+    if (incoming.ruleset !== current.manifest.ruleset || incoming.version <= current.version) {
+        throw new Error("Для замены требуется пакет более новой версии той же редакции.");
+    }
+    if (rows(db, "SELECT 1 FROM entity_changes WHERE pack_id = ? LIMIT 1", [incoming.packId]).length) {
+        throw new Error("В пакете есть локальные правки. Сохраните их перед заменой.");
+    }
+    if (!confirmed) throw new PackReplacementConfirmationRequired(current.version, incoming);
+}
+
+function incomingUses(result: SqlValue[][]): IncomingUse[] {
+    return result.map(([fromPack, fromLocal, name, toPack, toLocal, field]) => ({
+        sourceId: `${fromPack}:${fromLocal}`, sourceName: String(name), targetId: `${toPack}:${toLocal}`, field: String(field),
+    }));
+}
+
 function blockers(db: Database, packId: string, localId?: string): IncomingUse[] {
     const source = localId === undefined ? "pending_deletion_blockers" : "entity_delete_blockers";
     const conditions = localId === undefined ? [packId] : [packId, localId];
-    return rows(db, `SELECT from_pack_id, from_local_id, source_name, to_pack_id, to_local_id, field_path
+    return incomingUses(rows(db, `SELECT from_pack_id, from_local_id, source_name, to_pack_id, to_local_id, field_path
         FROM ${source} WHERE to_pack_id = ?${localId === undefined ? "" : " AND to_local_id = ?"}
-        ORDER BY from_pack_id, from_local_id, field_path`, conditions).map(
-        ([fromPack, fromLocal, name, toPack, toLocal, field]) => ({
-            sourceId: `${fromPack}:${fromLocal}`, sourceName: String(name), targetId: `${toPack}:${toLocal}`, field: String(field),
-        }),
-    );
+        ORDER BY from_pack_id, from_local_id, field_path`, conditions));
+}
+
+function externalUses(db: Database, packId: string): IncomingUse[] {
+    return incomingUses(rows(db, `SELECT l.from_pack_id, l.from_local_id, coalesce(e.name_ru, e.name_en),
+        l.to_pack_id, l.to_local_id, l.field_path
+        FROM entity_link_targets l JOIN entities e ON e.pack_id = l.from_pack_id AND e.local_id = l.from_local_id
+        WHERE l.to_pack_id = ? AND l.from_pack_id <> ?
+        ORDER BY l.from_pack_id, l.from_local_id, l.field_path`, [packId, packId]));
 }
 
 function rejectUses(uses: IncomingUse[]): void {
@@ -220,7 +247,11 @@ export class ContentPackService {
         const { packId, version } = manifest;
         const path = `packs/${packId}/${version}-${randomUUID()}.dndpack`;
         const digest = sha256(input);
-        const active = this.database.read(db => installedPack(db, packId));
+        const active = this.database.read(db => {
+            const current = installedPack(db, packId);
+            if (current && current.digest !== digest) checkReplacement(db, current, manifest, options.replace === true);
+            return current;
+        });
         const existing = active?.digest === digest ? await this.storage.read(active.path) : undefined;
         if (active && existing && sha256(existing) === digest) {
             const { entities } = await inputReader.readEntities();
@@ -252,18 +283,12 @@ export class ContentPackService {
                 return { diagnostics: resolved, installed: false };
             }
             if (current) {
-                if (manifest.ruleset !== current.manifest.ruleset || version <= current.version || !options.replace) {
-                    throw new Error("Замена требует подтверждения и более новой версии той же редакции.");
-                }
-                if (rows(db, "SELECT 1 FROM entity_changes WHERE pack_id = ? LIMIT 1", [packId]).length) {
-                    throw new Error("В пакете есть локальные правки. Сохраните их перед заменой.");
-                }
+                checkReplacement(db, current, manifest, options.replace === true);
                 const next = new Map(entities.map(entity => [entity.entityId, entity.kind]));
-                for (const entity of readPackEntities(db, packId)) {
-                    if (next.get(entity.entityId) !== entity.kind) {
-                        rejectUses(blockers(db, packId, splitId(entity.entityId)[1]).filter(use => splitId(use.sourceId)[0] !== packId));
-                    }
-                }
+                const removed = new Set(readPackEntities(db, packId)
+                    .filter(entity => next.get(entity.entityId) !== entity.kind)
+                    .map(entity => entity.entityId));
+                if (removed.size) rejectUses(externalUses(db, packId).filter(use => removed.has(use.targetId)));
                 db.run("DELETE FROM entities WHERE pack_id = ?", [packId]);
                 db.run(`UPDATE packs SET published_version = ?, published_manifest_json = ?, snapshot_path = ?,
                     snapshot_sha256 = ?, draft_generation = draft_generation + 1 WHERE pack_id = ?`,
