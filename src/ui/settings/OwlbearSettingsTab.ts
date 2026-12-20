@@ -3,6 +3,8 @@ import { writeTextToClipboard } from "src/data/clipboard";
 import type { PluginUpdateStatus } from "src/data/services/PluginUpdateService";
 import type DndStatblockPlugin from "src/main";
 import { McpHistoryModal } from "./McpHistoryModal";
+import { getContentPackService } from "../components/content-pack/registerContentPackUi";
+import { PackSettings } from "./PackSettings";
 
 export class OwlbearSettingsTab extends PluginSettingTab {
 	private unsubscribeRuntime: (() => void) | null = null;
@@ -12,18 +14,29 @@ export class OwlbearSettingsTab extends PluginSettingTab {
 	private visible = false;
 	private refreshQueued = false;
 	private updateCheckStarted = false;
+	private packSettings?: PackSettings;
+	private packHost?: HTMLElement;
+	private displayGeneration = 0;
 
 	constructor(private readonly plugin: DndStatblockPlugin) { super(plugin.app, plugin); }
 
 	display(): void {
 		this.visible = true;
+		const generation = ++this.displayGeneration;
 		const mcpDetailsOpen = this.mcpDetails?.open ?? false;
 		this.unsubscribeRuntime?.();
 		this.unsubscribeUpdate?.();
 		this.unsubscribeMcp?.();
 		const { containerEl } = this;
+		this.packHost?.remove();
 		containerEl.empty();
 		this.renderPluginVersion(containerEl);
+		const packHost = this.packHost ?? document.createElement("div");
+		this.packHost = packHost;
+		containerEl.appendChild(packHost);
+		if (!this.packSettings) void getContentPackService(this.plugin).then(service => {
+			if (this.visible && generation === this.displayGeneration) this.packSettings = new PackSettings(packHost, service);
+		}, error => { if (this.visible && generation === this.displayGeneration) packHost.createEl("p", { text: `Не удалось открыть пакеты: ${String(error)}` }); });
 		containerEl.createEl("h2", { text: "Ручные сущности" });
 		new Setting(containerEl)
 			.setName("Экспортировать ручные сущности")
@@ -147,6 +160,10 @@ export class OwlbearSettingsTab extends PluginSettingTab {
 
 	hide(): void {
 		this.visible = false;
+		this.displayGeneration++;
+		this.packSettings?.dispose();
+		this.packSettings = undefined;
+		this.packHost = undefined;
 		this.unsubscribeRuntime?.();
 		this.unsubscribeRuntime = null;
 		this.unsubscribeUpdate?.();

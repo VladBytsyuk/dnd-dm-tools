@@ -83,6 +83,169 @@ function changeSpell(service: ContentPackService, level: number) {
 }
 
 describe("SQLite v2 content packs", () => {
+    it("checks unpublished link targets against the exported snapshot rather than the source draft", async () => {
+        const { db, service } = await open();
+        await service.importPack(await encode(manifest("story", "2024", ["library"]), [note("story", "[spell](dnd:library:spark)")]));
+        await service.createPack(manifest("library"));
+        await service.edit(spell("library"));
+        await service.edit(note("story", "Локально ссылка удалена"));
+        expect(service.unpublishedTargets("story")).toEqual([]);
+        const snapshot = await service.exportPack("story");
+        expect(await service.unpublishedTargetsInSnapshot("story", snapshot)).toEqual([expect.objectContaining({
+            sourceId: "story:note", targetId: "library:spark", field: "data.markdown@1:1",
+        })]);
+        await service.save("library", "publish-library");
+        expect(await service.unpublishedTargetsInSnapshot("story", snapshot)).toEqual([]);
+        await db.close();
+    });
+    it("recognizes and repairs the current snapshot while preserving local edits", async () => {
+        const { db, service, storage, original } = await basic();
+        await changeSpell(service, 4);
+        expect(service.isCurrentSnapshot("story", original)).toBe(true);
+        expect(service.isCurrentSnapshot("story", Uint8Array.of(1))).toBe(false);
+        const path = Array.from(storage.files.keys()).find(path => path.endsWith(".dndpack"))!;
+        storage.files.delete(path);
+        await service.importPack(original);
+        expect(await service.exportPack("story")).toEqual(original);
+        expect((service.get("story:spark")?.entity as ReturnType<typeof spell>).data.level).toBe(4);
+        expect(service.packs().find(pack => pack.manifest.packId === "story")?.changes).toBe(1);
+        await db.close();
+    });
+    it("reports links to entities that exist only in another pack's local changes", async () => {
+        const { db, service } = await open();
+        await service.createPack(manifest("library"));
+        await service.edit(spell("library"));
+        await service.importPack(await encode(manifest("story", "2024", ["library"]), [note("story", "[spell](dnd:library:spark)")]));
+        expect(service.unpublishedTargets("story")).toEqual([expect.objectContaining({
+            sourceId: "story:note", targetId: "library:spark", field: "data.markdown@1:1",
+        })]);
+        await service.save("library", "publish");
+        expect(service.unpublishedTargets("story")).toEqual([]);
+        await db.close();
+    });
+    it("publishes an empty draft once and returns the receipt for a retry", async () => {
+        const { db, service } = await open();
+        await service.createPack(manifest("empty"));
+        const first = await service.save("empty", "first");
+        expect(first.version).toBe(1);
+        await service.edit(note("empty", "new"));
+        expect(await service.save("empty", "first")).toEqual(first);
+        expect(service.packs().find(pack => pack.manifest.packId === "empty")?.changes).toBe(1);
+        await db.close();
+    });
+
+    it("keeps a draft after publication fails and rejects a stale first publication", async () => {
+        const { db, service, storage } = await open();
+        await service.createPack(manifest("draft"));
+        await service.edit(note("draft", "before"));
+        storage.beforeWrite = async path => {
+            if (path.endsWith(".dndpack")) throw new Error("disk full");
+        };
+        await expect(service.save("draft", "first")).rejects.toThrow("disk full");
+        expect(service.packs().find(pack => pack.manifest.packId === "draft")?.published).toBe(false);
+        storage.beforeWrite = async path => {
+            if (path.endsWith(".dndpack")) {
+                storage.beforeWrite = undefined;
+                await service.edit(note("draft", "concurrent"));
+            }
+        };
+        await expect(service.save("draft", "second")).rejects.toThrow("изменился");
+        expect((service.get("draft:note")?.entity as ReturnType<typeof note>).data.markdown).toBe("concurrent");
+        expect((await service.save("draft", "third")).version).toBe(1);
+        await db.close();
+    });
+
+    it("does not publish an old draft over a recreated pack with the same ID", async () => {
+        const { db, service, storage } = await open();
+        await service.createPack(manifest("draft"));
+        await service.edit(note("draft", "old"));
+        const started = signal(), release = signal();
+        storage.beforeWrite = async path => {
+            if (path.endsWith(".dndpack")) { started.release(); await release.wait; }
+        };
+        const publishing = service.save("draft", "old-operation");
+        await started.wait;
+        await service.discardChanges("draft");
+        await service.deletePack("draft");
+        await service.createPack(manifest("draft"));
+        await service.edit(note("draft", "new"));
+        release.release();
+        await expect(publishing).rejects.toThrow("изменился");
+        expect((service.get("draft:note")?.entity as ReturnType<typeof note>).data.markdown).toBe("new");
+        expect(service.packs().find(pack => pack.manifest.packId === "draft")?.published).toBe(false);
+        await db.close();
+    });
+
+    it("rejects discarding a draft entity referenced by another pack", async () => {
+        const { db, service } = await open();
+        await service.createPack(manifest("draft"));
+        await service.edit(spell("draft"));
+        await service.importPack(await encode(manifest("story", "2024", ["draft"]), [note("story", "[spell](dnd:draft:spark)")]));
+        await expect(service.discardChanges("draft")).rejects.toBeInstanceOf(PackDeletionConflict);
+        expect(service.get("draft:spark")).toBeDefined();
+        await db.close();
+    });
+
+    it("blocks first publication of a draft deletion with incoming references and allows undo", async () => {
+        const { db, service } = await open();
+        await service.createPack(manifest("draft"));
+        await service.edit(spell("draft"));
+        await service.remove("draft:spark");
+        await service.importPack(await encode(manifest("story", "2024", ["draft"]), [note("story", "[spell](dnd:draft:spark)")]));
+        await expect(service.save("draft", "blocked")).rejects.toBeInstanceOf(PackDeletionConflict);
+        await service.undoDelete("draft:spark");
+        expect((await service.save("draft", "after-undo")).version).toBe(1);
+        await db.close();
+    });
+    it("creates a draft, keeps assets across restart and publishes its first version", async () => {
+        const { db, service, storage } = await open();
+        await service.createPack(manifest("draft"));
+        expect(service.packs().find(pack => pack.manifest.packId === "draft")?.published).toBe(false);
+        await expect(service.exportPack("draft")).rejects.toThrow("Сначала сохраните");
+        const asset: PackEntity = { entityId: "draft:audio", kind: "asset", name: { ru: "Аудио" }, data: { fileName: "a.mp3", mediaType: "audio/mpeg", byteLength: 2 } };
+        await service.edit(asset, undefined, Uint8Array.of(1, 2));
+        await service.edit(note("draft", "test"));
+        await db.close();
+        const reopened = await open(storage);
+        expect(await reopened.service.asset("draft:audio")).toEqual(Uint8Array.of(1, 2));
+        expect((await reopened.service.save("draft", "first")).version).toBe(1);
+        expect(reopened.service.packs().find(pack => pack.manifest.packId === "draft")?.published).toBe(true);
+        expect((await openPack(byteArraySource(await reopened.service.exportPack("draft")))).manifest.version).toBe(1);
+        await reopened.db.close();
+    });
+    it("manages editions, dependencies and draft snapshots across reopen", async () => {
+        const { db, service, storage } = await open();
+        const story = await encode(manifest("story", "2024", ["library"]), [note("story", "[spell](dnd:library:spark)")]);
+        const library = await encode(manifest("library"), [spell("library")]);
+        await service.importPack(story);
+        expect(service.resolveLink("story:note", "library:spark").status).toBe("missing");
+        await service.importPack(library);
+        expect(service.resolveLink("story:note", "library:spark").status).toBe("available");
+        await service.setCatalog("2024", "library", false);
+        expect(service.resolveLink("story:note", "library:spark").status).toBe("disabled");
+        await service.importPack(await encode(manifest("old", "2014"), []));
+        await service.setCatalog("2014");
+        expect(service.list()).toHaveLength(0);
+        await service.setCatalog("2024");
+        expect(service.packs().find(pack => pack.manifest.packId === "library")?.enabled).toBe(false);
+        await service.edit(note("story", "changed"));
+        expect(service.packs().find(pack => pack.manifest.packId === "story")?.changes).toBe(1);
+        expect(await service.exportPack("story")).toEqual(story);
+        await service.discardChanges("story");
+        expect((service.get("story:note")?.entity as ReturnType<typeof note>).data.markdown).toContain("library:spark");
+        await service.edit(note("story", "saved"));
+        await service.save("story", "save-story");
+        expect(await service.exportPack("story")).not.toEqual(story);
+        await db.close();
+        const reopened = await open(storage);
+        expect(reopened.service.catalogRuleset()).toBe("2024");
+        expect(reopened.service.packs().find(pack => pack.manifest.packId === "library")?.enabled).toBe(false);
+        await reopened.service.setCatalog("2024", "library", true);
+        expect(reopened.service.resolveLink("story:note", "library:spark").status).toBe("available");
+        await reopened.service.deletePack("library");
+        expect(reopened.service.resolveLink("story:note", "library:spark").status).toBe("missing");
+        await reopened.db.close();
+    });
     it("requires confirmation only for an eligible replacement and checks for newer local edits again", async () => {
         const { db, service, storage, original } = await basic();
         const updated = await encode({ ...manifest("story"), version: 2 }, [spell("story")]);

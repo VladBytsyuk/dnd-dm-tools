@@ -6,6 +6,13 @@ import { ContentPackService } from "../../../data/content-pack/service";
 import { createPackStorage } from "../../../data/content-pack/storage";
 import { ContentPackModal } from "./ContentPackModal";
 
+const services = new WeakMap<Plugin, () => Promise<ContentPackService>>();
+
+export function getContentPackService(plugin: Plugin): Promise<ContentPackService> {
+    const getService = services.get(plugin);
+    return getService ? getService() : Promise.reject(new Error("Сервис пакетов ещё не готов."));
+}
+
 export function registerContentPackUi(plugin: Plugin): () => void {
     let ready: Promise<{ database: V2Database; service: ContentPackService }> | undefined;
     let modal: ContentPackModal | undefined;
@@ -20,12 +27,17 @@ export function registerContentPackUi(plugin: Plugin): () => void {
         return { database, service: new ContentPackService(database, storage) };
     }
 
+    function getService(): Promise<ContentPackService> {
+        ready ??= initialize().catch(error => { ready = undefined; throw error; });
+        return ready.then(({ service }) => service);
+    }
+    services.set(plugin, getService);
+
     plugin.addCommand({
         id: "open-pack-catalog",
         name: "Открыть каталог пакетов 2.0",
         callback: () => {
-            ready ??= initialize();
-            void ready.then(({ service }) => {
+            void getService().then(service => {
                 if (closed || modal) return;
                 modal = new ContentPackModal(plugin.app, service, () => { modal = undefined; });
                 modal.open();
@@ -38,6 +50,7 @@ export function registerContentPackUi(plugin: Plugin): () => void {
 
     return () => {
         closed = true;
+        services.delete(plugin);
         modal?.close();
         void ready?.then(({ database }) => database.close(), () => undefined).catch(console.error);
     };

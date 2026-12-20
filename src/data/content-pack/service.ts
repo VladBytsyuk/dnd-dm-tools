@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Database, SqlValue } from "sql.js";
-import { byteArraySource, entityIdSchema, openPack, packEntitySchema, packIdSchema, packLimits, writePack } from "../../domain/content-pack";
+import { byteArraySource, entityIdSchema, openPack, packEntitySchema, packIdSchema, packLimits, packManifestSchema, writePack } from "../../domain/content-pack";
 import type { PackEntity, PackManifest, PackReader, PackSource, ReferenceDiagnostic, ResolveExternalEntity } from "../../domain/content-pack";
 import { referencesOf, validateReferences } from "../../domain/content-pack/references";
 import type { V2Database } from "./database";
@@ -31,6 +31,13 @@ export interface IncomingUse {
     sourceName: string;
     targetId: string;
     field: string;
+}
+
+export interface PackSummary {
+    manifest: PackManifest;
+    enabled: boolean;
+    changes: number;
+    published: boolean;
 }
 
 export class PackDeletionConflict extends Error {
@@ -77,11 +84,11 @@ function splitId(id: string): [string, string] {
 }
 
 function installedPack(db: Database, packId: string): InstalledPack | undefined {
-    const row = rows(db, `SELECT published_version, snapshot_path, snapshot_sha256, published_manifest_json, draft_generation
+    const row = rows(db, `SELECT published_version, snapshot_path, snapshot_sha256, coalesce(published_manifest_json, draft_metadata_json), draft_generation
         FROM packs WHERE pack_id = ?`, [packId])[0];
-    if (!row || row[0] === null) return;
+    if (!row) return;
     return {
-        version: Number(row[0]), path: String(row[1]), digest: String(row[2]),
+        version: Number(row[0]), path: row[1] === null ? "" : String(row[1]), digest: row[2] === null ? "" : String(row[2]),
         manifest: JSON.parse(String(row[3])) as PackManifest, generation: Number(row[4]),
     };
 }
@@ -190,6 +197,120 @@ export class ContentPackService {
     private readonly saves = new Map<string, Promise<unknown>>();
 
     constructor(private readonly database: V2Database, private readonly storage: PackStorage) {}
+
+    subscribe(listener: () => void): () => void {
+        return this.database.subscribe(listener);
+    }
+
+    packs(): PackSummary[] {
+        return this.database.read(db => rows(db, `SELECT coalesce(p.published_manifest_json, p.draft_metadata_json), p.enabled,
+            (SELECT count(*) FROM entity_changes c WHERE c.pack_id = p.pack_id), p.published_version
+            FROM packs p ORDER BY p.pack_id`).map(([manifest, enabled, changes, version]) => ({
+                manifest: JSON.parse(String(manifest)) as PackManifest, enabled: enabled === 1, changes: Number(changes), published: version !== null,
+            })));
+    }
+
+    async createPack(input: PackManifest): Promise<void> {
+        const manifest = packManifestSchema.parse(input);
+        if (manifest.version !== 1) throw new Error("Начальная версия пакета должна быть равна 1.");
+        // A recreated draft must not share the generation of an earlier pack
+        // with the same ID while that pack's publication is still in flight.
+        const generation = Number.parseInt(randomUUID().replace(/-/g, "").slice(0, 12), 16);
+        await this.database.write(db => {
+            if (installedPack(db, manifest.packId)) throw new Error("Пакет с таким ID уже существует.");
+            db.run("INSERT INTO packs (pack_id, ruleset, draft_metadata_json, draft_generation) VALUES (?, ?, ?, ?)",
+                [manifest.packId, manifest.ruleset, JSON.stringify(manifest), generation]);
+        });
+    }
+
+    async setPackEnabled(packId: string, enabled: boolean): Promise<void> {
+        await this.database.write(db => {
+            if (!installedPack(db, packId)) throw new Error("Пакет не установлен.");
+            db.run("UPDATE packs SET enabled = ? WHERE pack_id = ?", [Number(enabled), packId]);
+        });
+    }
+
+    dependents(packId: string): string[] {
+        const declared = this.packs().filter(pack => pack.manifest.dependencies.some(dependency => dependency.packId === packId))
+            .map(pack => pack.manifest.packId);
+        const linked = this.database.read(db => rows(db, "SELECT pack_id FROM pack_dependencies WHERE dependency_id = ?", [packId]).map(([id]) => String(id)));
+        return Array.from(new Set([...declared, ...linked]));
+    }
+
+    unpublishedTargets(packId: string): IncomingUse[] {
+        return this.database.read(db => incomingUses(rows(db, `SELECT l.from_pack_id, l.from_local_id,
+            coalesce(e.name_ru, e.name_en), l.to_pack_id, l.to_local_id, l.field_path
+            FROM entity_link_targets l
+            JOIN entities e ON e.pack_id = l.from_pack_id AND e.local_id = l.from_local_id
+            JOIN entity_changes target ON target.pack_id = l.to_pack_id AND target.local_id = l.to_local_id
+            WHERE l.from_pack_id = ? AND l.to_pack_id <> l.from_pack_id AND target.change_kind = 'create'
+              AND NOT EXISTS (SELECT 1 FROM entity_changes source WHERE source.pack_id = l.from_pack_id
+                AND source.local_id = l.from_local_id AND source.change_kind = 'delete')
+            ORDER BY l.from_local_id, l.field_path`, [packId])));
+    }
+
+    async unpublishedTargetsInSnapshot(packId: string, bytes: Uint8Array): Promise<IncomingUse[]> {
+        const reader = await openPack(byteArraySource(bytes));
+        if (reader.manifest.packId !== packId) throw new Error("Файл принадлежит другому пакету.");
+        const { entities } = await reader.readEntities();
+        return this.database.read(db => {
+            const result: IncomingUse[] = [];
+            for (const entity of entities) for (const reference of referencesOf(entity)) {
+                const [targetPack, targetLocal] = splitId(reference.targetId);
+                if (targetPack === packId) continue;
+                const change = rows(db, "SELECT change_kind, previous_change_kind FROM entity_changes WHERE pack_id = ? AND local_id = ?", [targetPack, targetLocal])[0];
+                if (change?.[0] !== "create" && !(change?.[0] === "delete" && change[1] === "create")) continue;
+                result.push({ sourceId: entity.entityId, sourceName: entity.name.ru ?? entity.name.en ?? entity.entityId,
+                    targetId: reference.targetId, field: reference.position ? `${reference.field}@${reference.position}` : reference.field });
+            }
+            return result;
+        });
+    }
+
+    async inspectPack(bytes: Uint8Array): Promise<PackManifest> {
+        const reader = await openPack(byteArraySource(Uint8Array.from(bytes)));
+        await reader.readEntities();
+        await reader.verifyAssets();
+        return reader.manifest;
+    }
+
+    isCurrentSnapshot(packId: string, bytes: Uint8Array): boolean {
+        const current = this.database.read(db => installedPack(db, packId));
+        return !!current?.version && sha256(bytes) === current.digest;
+    }
+
+    async discardChanges(packId: string): Promise<void> {
+        const current = this.database.read(db => installedPack(db, packId));
+        if (!current) throw new Error("Пакет не установлен.");
+        let entities: PackEntity[] = [];
+        if (current.version) {
+            const reader = await openPack(byteArraySource(await this.checkedFile(current.path, current.digest)));
+            entities = (await reader.readEntities()).entities;
+            await reader.verifyAssets();
+        }
+        await this.database.write(db => {
+            const latest = installedPack(db, packId);
+            if (!latest || latest.generation !== current.generation || latest.path !== current.path) throw new StalePublication();
+            const retained = new Map(entities.map(entity => [entity.entityId, entity.kind]));
+            const removed = new Set(rows(db, "SELECT local_id, kind FROM entities WHERE pack_id = ?", [packId])
+                .map(([localId, kind]) => ({ id: `${packId}:${localId}`, kind: String(kind) }))
+                .filter(entity => retained.get(entity.id) !== entity.kind).map(entity => entity.id));
+            rejectUses(externalUses(db, packId).filter(use => removed.has(use.targetId)));
+            db.run("DELETE FROM entities WHERE pack_id = ?", [packId]);
+            db.run("DELETE FROM entity_changes WHERE pack_id = ?", [packId]);
+            db.run("DELETE FROM draft_assets WHERE pack_id = ?", [packId]);
+            for (const entity of entities) writeEntity(db, entity, randomUUID());
+            db.run("UPDATE packs SET draft_generation = draft_generation + 1 WHERE pack_id = ?", [packId]);
+        });
+    }
+
+    async deletePack(packId: string): Promise<void> {
+        await this.database.write(db => {
+            if (!installedPack(db, packId)) throw new Error("Пакет не установлен.");
+            if (rows(db, "SELECT 1 FROM entity_changes WHERE pack_id = ? LIMIT 1", [packId]).length) throw new Error("В пакете есть локальные правки.");
+            db.run("DELETE FROM packs WHERE pack_id = ?", [packId]);
+        });
+    }
 
     list(filter?: CatalogFilter): PackEntity[] {
         return this.database.read(db => listCatalog(db, filter));
@@ -379,7 +500,7 @@ export class ContentPackService {
 
     async exportPack(packId: string): Promise<Uint8Array> {
         const published = this.database.read(db => installedPack(db, packId));
-        if (!published) throw new Error("Пакет не установлен.");
+        if (!published?.version) throw new Error("Сначала сохраните пакет.");
         return this.checkedFile(published.path, published.digest);
     }
 
@@ -401,7 +522,7 @@ export class ContentPackService {
             const installed = installedPack(db, packId);
             if (!installed) throw new Error("Пакет не установлен.");
             rejectUses(blockers(db, packId));
-            if (!rows(db, "SELECT 1 FROM entity_changes WHERE pack_id = ? LIMIT 1", [packId]).length) {
+            if (installed.version && !rows(db, "SELECT 1 FROM entity_changes WHERE pack_id = ? LIMIT 1", [packId]).length) {
                 return { installed };
             }
 

@@ -1,7 +1,9 @@
 import { Component, MarkdownRenderer, Modal, Setting, type App } from "obsidian";
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { mount, unmount } from "svelte";
+import PackAutocomplete from "./PackAutocomplete.svelte";
 import { entityIdSchema, packEntitySchema, type PackEntity } from "../../../domain/content-pack";
-import { PackDeletionConflict, PackReplacementConfirmationRequired, type ContentPackService } from "../../../data/content-pack/service";
+import { PackDeletionConflict, type ContentPackService } from "../../../data/content-pack/service";
 
 type EntityKind = PackEntity["kind"];
 
@@ -20,6 +22,7 @@ export class ContentPackModal extends Modal {
     private opened = false;
     private busy = false;
     private readonly saveIds = new Map<string, string>();
+    private readonly editorDrafts = new Map<string, { text: string; revision: string }>();
     private readonly urls = new Set<string>();
     private renderComponent?: Component;
     private items?: HTMLElement;
@@ -30,6 +33,9 @@ export class ContentPackModal extends Modal {
     private search = "";
     private level?: number;
     private school = "";
+    private unsubscribe?: () => void;
+    private editionSelect?: HTMLSelectElement;
+    private autocomplete?: { setItems(entities: PackEntity[]): void; getValue(): string };
 
     constructor(
         app: App,
@@ -41,16 +47,16 @@ export class ContentPackModal extends Modal {
 
     onOpen(): void {
         this.opened = true;
+        this.unsubscribe = this.service.subscribe(() => {
+            if (this.editionSelect) this.editionSelect.value = this.service.catalogRuleset();
+            this.renderList();
+            this.renderCard();
+        });
         this.setTitle("Каталог пакетов 2.0");
-        const importFile = this.fileInput(this.contentEl, "Импортировать пакет", ".dndpack",
-            async file => this.importBytes(new Uint8Array(await file.arrayBuffer())));
-        new Setting(this.contentEl).setName("Пакет").addButton(button => button
-            .setButtonText("Импортировать файл").onClick(() => importFile.click()));
-
-        new Setting(this.contentEl).setName("Редакция каталога").addDropdown(dropdown => dropdown
-            .addOptions({ "2014": "2014", "2024": "2024" })
-            .setValue(this.service.catalogRuleset())
-            .onChange(value => {
+        new Setting(this.contentEl).setName("Редакция каталога").addDropdown(dropdown => {
+            this.editionSelect = dropdown.selectEl;
+            dropdown.addOptions({ "2014": "2014", "2024": "2024" })
+            .setValue(this.service.catalogRuleset()).onChange(value => {
                 if (value === "2014" || value === "2024") {
                     void this.run(async () => {
                         await this.service.setCatalog(value);
@@ -59,7 +65,8 @@ export class ContentPackModal extends Modal {
                         this.renderCard();
                     });
                 }
-            }));
+            });
+        });
 
         new Setting(this.contentEl).setName("Тип").addDropdown(dropdown => dropdown
             .addOptions({ "": "Все", ...kindLabels }).onChange(value => {
@@ -83,11 +90,12 @@ export class ContentPackModal extends Modal {
             this.renderList();
         }));
 
-        let entityId = "";
+        const autocompleteHost = this.contentEl.createDiv();
+        this.autocomplete = mount(PackAutocomplete, { target: autocompleteHost, props: { onSelect: (id: string) => this.select(id) } }) as unknown as NonNullable<typeof this.autocomplete>;
         new Setting(this.contentEl).setName("Полный ID карточки")
-            .addText(input => input.setPlaceholder("пакет:карточка").onChange(value => { entityId = value.trim(); }))
             .addButton(button => button.setButtonText("Открыть").onClick(() =>
                 this.run(async () => {
+                    const entityId = this.autocomplete?.getValue() ?? "";
                     if (!entityIdSchema.safeParse(entityId).success) throw new Error("Укажите ID в формате пакет:карточка.");
                     this.select(entityId);
                 })));
@@ -100,6 +108,11 @@ export class ContentPackModal extends Modal {
 
     onClose(): void {
         this.opened = false;
+        this.unsubscribe?.();
+        this.unsubscribe = undefined;
+        this.editionSelect = undefined;
+        if (this.autocomplete) void unmount(this.autocomplete);
+        this.autocomplete = undefined;
         this.clearPreview();
         this.contentEl.empty();
         this.didClose();
@@ -117,6 +130,7 @@ export class ContentPackModal extends Modal {
                 maxLevel: this.level,
                 school: this.school.trim() || undefined,
             });
+            this.autocomplete?.setItems(items);
             if (!items.length) list.createEl("p", { text: "В каталоге нет подходящих записей." });
             const choices = list.createEl("select", { attr: { "aria-label": "Карточка" } });
             choices.createEl("option", { value: "", text: "Выбрать карточку" });
@@ -188,13 +202,20 @@ export class ContentPackModal extends Modal {
         const editor = details.createEl("details");
         editor.createEl("summary", { text: "Редактировать карточку" });
         const body = editor.createEl("textarea", { attr: { "aria-label": "Поля карточки (JSON)", rows: "12", cols: "56" } });
-        body.value = JSON.stringify(entity, null, 2);
+        const draft = this.editorDrafts.get(id);
+        body.value = draft?.text ?? JSON.stringify(entity, null, 2);
+        editor.open = !!draft;
+        body.addEventListener("input", () => {
+            const existing = this.editorDrafts.get(id);
+            this.editorDrafts.set(id, { text: body.value, revision: existing?.revision ?? revision });
+        });
         const edit = new Setting(editor);
         edit.addButton(button => button.setButtonText("Записать локально").onClick(() =>
             this.run(async () => {
                 const next = packEntitySchema.parse(JSON.parse(body.value));
                 if (next.entityId !== id || next.kind !== entity.kind) throw new Error("ID и тип карточки изменить нельзя.");
-                await this.service.edit(next, revision);
+                await this.service.edit(next, this.editorDrafts.get(id)?.revision ?? revision);
+                this.editorDrafts.delete(id);
                 this.renderList();
                 this.renderCard();
                 return "Правка записана локально.";
@@ -366,22 +387,6 @@ export class ContentPackModal extends Modal {
         this.renderComponent = undefined;
         for (const url of this.urls) URL.revokeObjectURL(url);
         this.urls.clear();
-    }
-
-    private async importBytes(bytes: Uint8Array, replace = false): Promise<string | void> {
-        try {
-            const { manifest, diagnostics } = await this.service.importPack(bytes, { replace });
-            this.renderList();
-            if (replace && this.selected.startsWith(`${manifest.packId}:`)) this.renderCard();
-            return diagnostics.length
-                ? `Пакет «${manifest.title}» импортирован. Недоступных ссылок: ${diagnostics.length}.`
-                : `Пакет «${manifest.title}» импортирован.`;
-        } catch (error) {
-            if (!(error instanceof PackReplacementConfirmationRequired) || !this.opened || !this.conflicts) throw error;
-            new Setting(this.conflicts).setName(error.message)
-                .addButton(button => button.setButtonText("Заменить").onClick(() => this.run(() => this.importBytes(bytes, true))))
-                .addButton(button => button.setButtonText("Отмена").onClick(() => this.run(async () => "Замена отменена.")));
-        }
     }
 
     private fileInput(host: HTMLElement, label: string, accept: string, read: (file: File) => Promise<string | void>): HTMLInputElement {

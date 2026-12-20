@@ -49,6 +49,7 @@ function acquireWriter(storage: PackStorage): () => void {
 }
 
 export class V2Database {
+    private readonly listeners = new Set<() => void>();
     private queue: Promise<void> = Promise.resolve();
     private closing?: Promise<void>;
     private unavailable = false;
@@ -108,6 +109,11 @@ export class V2Database {
         return reader(this.live);
     }
 
+    subscribe(listener: () => void): () => void {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    }
+
     write<T>(writer: (database: Database) => T | Promise<T>): Promise<T> {
         if (this.closing) return Promise.reject(new Error('SQLite v2 storage is closing'));
         const operation = this.queue.then(async () => {
@@ -119,6 +125,9 @@ export class V2Database {
                 const result = await writer(candidate);
                 candidate.run('COMMIT');
                 await this.persist(candidate, exportDatabase(candidate));
+                for (const listener of this.listeners) {
+                    try { listener(); } catch (error) { console.error(error); }
+                }
                 return result;
             } finally {
                 if (candidate !== this.live) candidate.close();
