@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "@msgpack/msgpack": "3.1.2",
+    "cbor-x": "1.6.0",
+    "libsodium-wrappers": "0.7.15"
+  }
+}
