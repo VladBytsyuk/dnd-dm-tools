@@ -26,6 +26,15 @@ CREATE TABLE packs (
 
 CREATE INDEX packs_by_visibility ON packs (ruleset, enabled);
 
+CREATE TABLE pack_publish_receipts (
+    pack_id TEXT NOT NULL REFERENCES packs (pack_id) ON DELETE CASCADE,
+    operation_id TEXT NOT NULL,
+    version INTEGER NOT NULL CHECK (version > 0),
+    snapshot_path TEXT NOT NULL,
+    snapshot_sha256 TEXT NOT NULL CHECK (length(snapshot_sha256) = 64),
+    PRIMARY KEY (pack_id, operation_id)
+);
+
 CREATE TRIGGER packs_ruleset_immutable
 BEFORE UPDATE OF ruleset ON packs WHEN NEW.ruleset <> OLD.ruleset
 BEGIN
@@ -54,7 +63,12 @@ CREATE TABLE entities (
     search_name_en TEXT,
     source_id INTEGER,
     source_pages TEXT,
-    CHECK (coalesce(length(trim(name_ru)), 0) > 0 OR coalesce(length(trim(name_en)), 0) > 0),
+    source_group_name TEXT,
+    source_group_code TEXT,
+    source_homebrew INTEGER CHECK (source_homebrew IN (0,1)),
+    CHECK ((source_group_name IS NULL) = (source_group_code IS NULL)),
+    CHECK (source_id IS NOT NULL OR (source_pages IS NULL AND source_group_name IS NULL AND source_homebrew IS NULL)),
+    CHECK (coalesce(trim(name_ru), '') <> '' OR coalesce(trim(name_en), '') <> ''),
     PRIMARY KEY (pack_id, local_id),
     UNIQUE (pack_id, local_id, kind),
     FOREIGN KEY (pack_id, source_id) REFERENCES sources (pack_id, source_id)
@@ -79,9 +93,12 @@ CREATE TABLE spells (
     pack_id TEXT NOT NULL,
     local_id TEXT NOT NULL,
     kind TEXT GENERATED ALWAYS AS ('spell') STORED,
-    level INTEGER NOT NULL CHECK (level BETWEEN 0 AND 9), school TEXT NOT NULL, additional_type TEXT, casting_time TEXT, range_text TEXT, duration TEXT,
+    level INTEGER NOT NULL CHECK (level BETWEEN 0 AND 9), school TEXT NOT NULL, additional_type TEXT,
+    casting_time TEXT NOT NULL, range_text TEXT NOT NULL, duration TEXT NOT NULL,
     verbal INTEGER CHECK (verbal IN (0,1)), somatic INTEGER CHECK (somatic IN (0,1)), material TEXT,
-    concentration INTEGER CHECK (concentration IN (0,1)), ritual INTEGER CHECK (ritual IN (0,1)), description TEXT, higher_levels TEXT,
+    concentration INTEGER CHECK (concentration IN (0,1)), ritual INTEGER CHECK (ritual IN (0,1)), description TEXT NOT NULL, higher_levels TEXT,
+    has_classes INTEGER NOT NULL DEFAULT 0 CHECK (has_classes IN (0,1)),
+    has_subclasses INTEGER NOT NULL DEFAULT 0 CHECK (has_subclasses IN (0,1)),
     PRIMARY KEY (pack_id, local_id),
     FOREIGN KEY (pack_id, local_id, kind)
         REFERENCES entities (pack_id, local_id, kind) ON DELETE CASCADE
@@ -248,6 +265,7 @@ CREATE TABLE scenes (
     local_id TEXT NOT NULL,
     kind TEXT GENERATED ALWAYS AS ('scene') STORED,
     description TEXT,
+    campaign_name TEXT,
     PRIMARY KEY (pack_id, local_id),
     FOREIGN KEY (pack_id, local_id, kind)
         REFERENCES entities (pack_id, local_id, kind) ON DELETE CASCADE
@@ -592,11 +610,15 @@ CREATE TABLE entity_refs (
     ordinal INTEGER NOT NULL DEFAULT 0 CHECK (ordinal >= 0),
     to_pack_id TEXT NOT NULL,
     to_local_id TEXT NOT NULL,
+    label TEXT,
+    icon TEXT,
+    class TEXT,
     PRIMARY KEY (from_pack_id, from_local_id, field_path),
     FOREIGN KEY (from_pack_id, from_local_id) REFERENCES entities (pack_id, local_id) ON DELETE CASCADE
 );
 
 CREATE INDEX entity_refs_by_target ON entity_refs (role, to_pack_id, to_local_id, from_pack_id, from_local_id);
+CREATE INDEX entity_refs_by_inbound_target ON entity_refs (to_pack_id, to_local_id);
 CREATE INDEX entity_refs_by_source_role ON entity_refs (from_pack_id, from_local_id, role, ordinal);
 CREATE INDEX spells_by_level_school ON spells (level, school, pack_id, local_id);
 CREATE INDEX monsters_by_type_cr ON monsters (creature_type, challenge_rating, pack_id, local_id);

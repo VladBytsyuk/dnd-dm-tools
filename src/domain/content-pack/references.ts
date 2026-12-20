@@ -21,9 +21,15 @@ export interface ReferenceDiagnostic {
     field: string;
 }
 
-interface Reference {
+export interface Reference {
     targetId: string;
     field: string;
+    role: string;
+    ordinal: number;
+    position?: string;
+    label?: string;
+    icon?: string;
+    class?: string;
     kinds?: readonly TargetKind[];
     audio?: boolean;
 }
@@ -34,17 +40,19 @@ function markdownReferences(value: string | undefined, field: string): Reference
     }
 
     const definitions = new Map<string, string>();
-    const links: { destination: string; indirect?: boolean; embed?: boolean }[] = [];
+    const links: { destination: string; indirect?: boolean; embed?: boolean; position?: string }[] = [];
     const pending: MarkdownNode[] = [...fromMarkdown(value).children].reverse();
     while (pending.length) {
         const node = pending.pop()!;
+        const start = node.position?.start;
+        const position = start && `${start.line}:${start.column}`;
         switch (node.type) {
             case "definition":
                 if (!definitions.has(node.identifier)) definitions.set(node.identifier, node.url);
                 break;
             case "link":
             case "image":
-                links.push({ destination: node.url, embed: node.type === "image" });
+                links.push({ destination: node.url, embed: node.type === "image", position });
                 break;
             case "linkReference":
             case "imageReference":
@@ -52,6 +60,7 @@ function markdownReferences(value: string | undefined, field: string): Reference
                     destination: node.identifier,
                     indirect: true,
                     embed: node.type === "imageReference",
+                    position,
                 });
                 break;
         }
@@ -63,12 +72,15 @@ function markdownReferences(value: string | undefined, field: string): Reference
     }
 
     const references: Reference[] = [];
-    for (const { destination, indirect, embed } of links) {
+    for (const { destination, indirect, embed, position } of links) {
         const url = indirect ? definitions.get(destination) : destination;
         if (url?.startsWith("dnd:")) {
             references.push({
                 targetId: url.slice(4),
                 field,
+                role: embed ? "markdown.embed" : "markdown.link",
+                ordinal: references.length,
+                position: position ?? String(references.length),
                 kinds: embed ? ["note", "asset"] : undefined,
             });
         }
@@ -76,30 +88,34 @@ function markdownReferences(value: string | undefined, field: string): Reference
     return references;
 }
 
-function referencesOf(entity: PackEntity): Reference[] {
+export function referencesOf(entity: PackEntity): Reference[] {
     switch (entity.kind) {
         case "spell":
             return [
-                ...(entity.data.classes ?? []).map(({ entityId }, index) =>
-                    ({ targetId: entityId, field: `data.classes.${index}.entityId`, kinds: ["class"] as const })),
-                ...(entity.data.subclasses ?? []).map(({ entityId }, index) =>
-                    ({ targetId: entityId, field: `data.subclasses.${index}.entityId`, kinds: ["subclass"] as const })),
+                ...(entity.data.classes ?? []).map(({ entityId, ...display }, index) =>
+                    ({ ...display, targetId: entityId, role: "spell.class", ordinal: index,
+                        field: `data.classes.${index}.entityId`, kinds: ["class"] as const })),
+                ...(entity.data.subclasses ?? []).map(({ entityId, ...display }, index) =>
+                    ({ ...display, targetId: entityId, role: "spell.subclass", ordinal: index,
+                        field: `data.subclasses.${index}.entityId`, kinds: ["subclass"] as const })),
                 ...markdownReferences(entity.data.description, "data.description"),
                 ...markdownReferences(entity.data.upper, "data.upper"),
             ];
         case "scene": {
             const { noteId, trackId, encounterIds, description } = entity.data;
             const refs: Reference[] = encounterIds.map((targetId, index) =>
-                ({ targetId, field: `data.encounterIds.${index}`, kinds: ["encounter"] }));
-            if (noteId) refs.push({ targetId: noteId, field: "data.noteId", kinds: ["note"] });
-            if (trackId) refs.push({ targetId: trackId, field: "data.trackId", kinds: ["track"] });
+                ({ targetId, role: "scene.encounter", ordinal: index, field: `data.encounterIds.${index}`, kinds: ["encounter"] }));
+            if (noteId) refs.push({ targetId: noteId, role: "scene.note", ordinal: 0, field: "data.noteId", kinds: ["note"] });
+            if (trackId) refs.push({ targetId: trackId, role: "scene.track", ordinal: 0, field: "data.trackId", kinds: ["track"] });
             return refs.concat(markdownReferences(description, "data.description"));
         }
         case "track": {
             const { normalAudioId, combatAudioId } = entity.data;
             const refs: Reference[] = [];
-            if (normalAudioId) refs.push({ targetId: normalAudioId, field: "data.normalAudioId", kinds: ["asset"], audio: true });
-            if (combatAudioId) refs.push({ targetId: combatAudioId, field: "data.combatAudioId", kinds: ["asset"], audio: true });
+            if (normalAudioId) refs.push({ targetId: normalAudioId, role: "track.normal-audio", ordinal: 0,
+                field: "data.normalAudioId", kinds: ["asset"], audio: true });
+            if (combatAudioId) refs.push({ targetId: combatAudioId, role: "track.combat-audio", ordinal: 0,
+                field: "data.combatAudioId", kinds: ["asset"], audio: true });
             return refs;
         }
         case "note":

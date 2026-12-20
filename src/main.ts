@@ -10,6 +10,7 @@ import { registerAddEncounterCommand } from './ui/components/command/add_encount
 import { UiEventListener } from './data/ui_event_listener';
 import type { IUiEventListener } from './domain/listeners/ui_event_listener';
 import DB from './data/database/DB';
+import { registerContentPackUi } from './ui/components/content-pack/registerContentPackUi';
 import { InitiativeTrackerPanel } from './ui/components/sidepanel/side_panel_initiative_tracker';
 import { EncounterManager } from './domain/models/encounter/EncounterManager';
 import type { Encounter } from './domain/models/encounter/Encounter';
@@ -127,6 +128,7 @@ export default class DndStatblockPlugin extends Plugin {
 	private mcpQueue: Promise<void> = Promise.resolve();
 	private readonly mcpListeners = new Set<() => void>();
 	private unloading = false;
+	private disposeContentPackUi?: () => void;
 
 	#uiEventListener: IUiEventListener;
 
@@ -172,12 +174,14 @@ export default class DndStatblockPlugin extends Plugin {
 			this.registerOwlbearPreviewContextMenus();
 			console.log("dnd-dm-tools has been loaded.");
 		});
+		this.disposeContentPackUi = registerContentPackUi(this);
 		if (this.settings.owlbearSync.enabled) void this.prepareCloudflared();
 		if (this.settings.mcp.enabled) void this.retryMcp();
 	}
 
 	onunload() {
 		this.unloading = true;
+		this.disposeContentPackUi?.();
 		void this.mcpServer?.stop();
 		this.mediaPlayback?.dispose();
 		this.cloudflaredInstaller?.dispose();
