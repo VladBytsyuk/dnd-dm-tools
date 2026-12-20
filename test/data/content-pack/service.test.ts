@@ -83,6 +83,139 @@ function changeSpell(service: ContentPackService, level: number) {
 }
 
 describe("SQLite v2 content packs", () => {
+    it("cleans deleted pack artifacts after restart while retaining the backup generation", async () => {
+        const { db, service, storage } = await open();
+        await service.importPack(await encode(manifest("story"), [note("story", "saved")]));
+        const artifact = [...storage.files.keys()].find(path => path.startsWith("packs/story/"))!;
+        await service.edit(note("story", "second"));
+        await service.save("story", "second");
+        const asset: PackEntity = { entityId: "story:audio", kind: "asset", name: { ru: "Аудио" }, data: { fileName: "a.mp3", mediaType: "audio/mpeg", byteLength: 2 } };
+        await service.edit(asset, undefined, Uint8Array.of(1, 2));
+        const draftAssetPath = [...storage.files.keys()].find(path => path.startsWith("draft-assets/story/"))!;
+        await service.discardChanges("story");
+        const other = await encode(manifest("other"), [note("other", "keep")]);
+        await service.importPack(other);
+        await service.deletePack("story");
+        expect(storage.files.has(artifact)).toBe(true);
+        await db.close();
+        const reopened = await open(storage);
+        await reopened.service.cleanupDeletedPacks();
+        expect(storage.files.has(artifact)).toBe(false);
+        expect(storage.files.has(draftAssetPath)).toBe(false);
+        expect([...storage.files.keys()].some(path => path.startsWith("packs/story/"))).toBe(false);
+        expect(await reopened.service.exportPack("other")).toEqual(other);
+        expect([...storage.files.keys()].filter(path => path.startsWith("cleanup/"))).toEqual([]);
+        await reopened.db.close();
+        const latest = [...storage.files.keys()].filter(path => /^database\./.test(path))
+            .sort((a, b) => Number(b.split(".")[1]) - Number(a.split(".")[1]))[0];
+        storage.files.set(latest, Uint8Array.of(0));
+        const fallback = await open(storage);
+        expect(fallback.service.packs().map(pack => pack.manifest.packId)).toEqual(["other"]);
+        expect(await fallback.service.exportPack("other")).toEqual(other);
+        await fallback.db.close();
+    });
+
+    it("retains artifacts for a reinstalled pack when retrying deletion cleanup", async () => {
+        const { db, service, storage } = await open();
+        const bytes = await encode(manifest("story"), [note("story", "saved")]);
+        await service.importPack(bytes);
+        await service.deletePack("story");
+        await service.importPack(bytes);
+        await db.close();
+        const reopened = await open(storage);
+        await reopened.service.cleanupDeletedPacks();
+        expect(await reopened.service.exportPack("story")).toEqual(bytes);
+        expect([...storage.files.keys()].filter(path => path.startsWith("packs/story/"))).toHaveLength(1);
+        await reopened.db.close();
+    });
+
+    it("drains an active export before closing and cleaning a deleted pack", async () => {
+        const { db, service, storage } = await open();
+        const original = await encode(manifest("story"), [note("story", "saved")]);
+        await service.importPack(original);
+        const read = storage.read.bind(storage), started = signal(), release = signal();
+        storage.read = async path => {
+            if (path.startsWith("packs/story/")) { started.release(); await release.wait; }
+            return read(path);
+        };
+        const exporting = service.exportPack("story");
+        await started.wait;
+        await service.deletePack("story");
+        let closed = false;
+        const closing = service.close().then(() => { closed = true; });
+        await Promise.resolve();
+        expect(closed).toBe(false);
+        await expect(service.exportPack("story")).rejects.toThrow("закрывается");
+        release.release();
+        expect(await exporting).toEqual(original);
+        await closing;
+        await db.close();
+        storage.read = read;
+        const reopened = await open(storage);
+        await reopened.service.cleanupDeletedPacks();
+        expect([...storage.files.keys()].some(path => path.startsWith("packs/story/"))).toBe(false);
+        await reopened.db.close();
+    });
+
+    it.each(["save", "delete"] as const)("drains an in-flight %s artifact write on close", async action => {
+        const { db, service, storage } = await open();
+        await service.importPack(await encode(manifest("story"), [note("story", "saved")]));
+        if (action === "save") await service.edit(note("story", "edited"));
+        const started = signal(), release = signal();
+        storage.beforeWrite = async path => {
+            if (action === "save" ? path.endsWith(".dndpack") : path.startsWith("cleanup/")) {
+                started.release(); await release.wait;
+            }
+        };
+        const operation = action === "save" ? service.save("story", "save") : service.deletePack("story");
+        await started.wait;
+        let closed = false;
+        const closing = service.close().then(() => { closed = true; });
+        await Promise.resolve();
+        expect(closed).toBe(false);
+        await expect(service.deletePack("story")).rejects.toThrow("закрывается");
+        release.release();
+        await operation;
+        await closing;
+        await db.close();
+    });
+
+    it("retries artifact cleanup after a storage failure", async () => {
+        const { db, service, storage } = await open();
+        await service.importPack(await encode(manifest("story"), [note("story", "saved")]));
+        await service.deletePack("story");
+        await db.close();
+        const reopened = await open(storage);
+        const remove = storage.remove.bind(storage);
+        storage.remove = async path => {
+            if (path.startsWith("packs/story/")) throw new Error("disk failure");
+            await remove(path);
+        };
+        await reopened.service.cleanupDeletedPacks();
+        expect([...storage.files.keys()].some(path => path.startsWith("cleanup/"))).toBe(true);
+        storage.remove = remove;
+        await reopened.service.cleanupDeletedPacks();
+        expect([...storage.files.keys()].some(path => path.startsWith("cleanup/") || path.startsWith("packs/story/"))).toBe(false);
+        await reopened.db.close();
+    });
+
+    it("keeps artifacts while an obsolete database generation cannot be removed", async () => {
+        const { db, service, storage } = await open();
+        await service.importPack(await encode(manifest("story"), [note("story", "saved")]));
+        const artifact = [...storage.files.keys()].find(path => path.startsWith("packs/story/"))!;
+        const remove = storage.remove.bind(storage);
+        storage.remove = async path => { if (path.startsWith("database.")) throw new Error("disk failure"); await remove(path); };
+        await service.deletePack("story");
+        await db.close();
+        const reopened = await open(storage);
+        await reopened.service.cleanupDeletedPacks();
+        expect(storage.files.has(artifact)).toBe(true);
+        expect([...storage.files.keys()].some(path => path.startsWith("cleanup/"))).toBe(true);
+        storage.remove = remove;
+        await reopened.service.cleanupDeletedPacks();
+        expect(storage.files.has(artifact)).toBe(false);
+        await reopened.db.close();
+    });
     it("checks unpublished link targets against the exported snapshot rather than the source draft", async () => {
         const { db, service } = await open();
         await service.importPack(await encode(manifest("story", "2024", ["library"]), [note("story", "[spell](dnd:library:spark)")]));

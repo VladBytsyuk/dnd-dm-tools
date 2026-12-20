@@ -157,6 +157,7 @@ export class PackSettings {
                     if (action === "delete") await this.service.deletePack(manifest.packId);
                     else { if (!this.preview) throw new Error("Сначала выберите файл."); await this.service.importPack(this.preview.bytes, { replace: true }); this.preview = undefined; }
                     this.confirmation = undefined;
+                    if (action === "delete") return "Пакет удалён. Очистка управляемых файлов выполнится при следующем запуске плагина.";
                 };
                 if (changes) {
                     confirm.addButton(button => button.setButtonText(action === "delete" ? "Сохранить изменения" : "Сохранить и продолжить")
@@ -164,7 +165,7 @@ export class PackSettings {
                             await this.save(manifest.packId);
                             if (action === "replace") await execute();
                         })));
-                    confirm.addButton(button => button.setButtonText("Отбросить и продолжить").setDisabled(this.busy).onClick(() => this.run(async () => { await this.service.discardChanges(manifest.packId); await execute(); })));
+                    confirm.addButton(button => button.setButtonText("Отбросить и продолжить").setDisabled(this.busy).onClick(() => this.run(async () => { await this.service.discardChanges(manifest.packId); return execute(); })));
                 } else confirm.addButton(button => button.setButtonText("Подтвердить").setDisabled(this.busy).onClick(() => this.run(execute)));
                 confirm.addButton(button => button.setButtonText("Отмена").setDisabled(this.busy).onClick(() => { this.confirmation = undefined; this.render(); }));
             }

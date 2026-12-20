@@ -24,7 +24,9 @@ export function registerContentPackUi(plugin: Plugin): () => void {
         const SQL = await initSqlJs({ wasmBinary });
         const storage = createPackStorage(plugin.app, pluginDir);
         const database = await V2Database.open(SQL, storage, schema);
-        return { database, service: new ContentPackService(database, storage) };
+        const service = new ContentPackService(database, storage);
+        await service.cleanupDeletedPacks().catch(console.error);
+        return { database, service };
     }
 
     function getService(): Promise<ContentPackService> {
@@ -52,6 +54,9 @@ export function registerContentPackUi(plugin: Plugin): () => void {
         closed = true;
         services.delete(plugin);
         modal?.close();
-        void ready?.then(({ database }) => database.close(), () => undefined).catch(console.error);
+        void ready?.then(async ({ database, service }) => {
+            await service.close();
+            await database.close();
+        }, () => undefined).catch(console.error);
     };
 }

@@ -180,6 +180,17 @@ export class ContentPackModal extends Modal {
 
         if (result.status !== "available") {
             details.createEl("p", { text: this.unavailableText(id, result.status) });
+            const draft = this.editorDrafts.get(id);
+            if (draft) {
+                details.createEl("p", { text: "Карточка недоступна. Незаписанный буфер можно скопировать или отбросить." });
+                const buffer = details.createEl("textarea", { attr: { "aria-label": "Незаписанный буфер", rows: "12", cols: "56" } });
+                buffer.value = draft.text;
+                buffer.readOnly = true;
+                new Setting(details).addButton(button => button.setButtonText("Отбросить буфер").onClick(() => {
+                    this.editorDrafts.delete(id);
+                    this.renderCard();
+                }));
+            }
             if (result.status === "deleted") new Setting(details).addButton(button => button
                 .setButtonText("Отменить удаление").onClick(() => this.run(async () => {
                     await this.service.undoDelete(id);
@@ -209,6 +220,13 @@ export class ContentPackModal extends Modal {
             const existing = this.editorDrafts.get(id);
             this.editorDrafts.set(id, { text: body.value, revision: existing?.revision ?? revision });
         });
+        if (draft && draft.revision !== revision) {
+            editor.createEl("p", { text: "Карточка изменилась. Буфер сохранён, но его нельзя записать поверх новой версии." });
+            new Setting(editor).addButton(button => button.setButtonText("Отбросить буфер и загрузить текущую версию").onClick(() => {
+                this.editorDrafts.delete(id);
+                this.renderCard();
+            }));
+        }
         const edit = new Setting(editor);
         edit.addButton(button => button.setButtonText("Записать локально").onClick(() =>
             this.run(async () => {

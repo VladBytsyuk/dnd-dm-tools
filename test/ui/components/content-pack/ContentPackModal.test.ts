@@ -62,3 +62,44 @@ it('updates a visible reference when its dependency becomes available', async ()
  expect(modal.contentEl.textContent).not.toContain('ссылка недоступна');
  modal.onClose();
 });
+
+it('preserves a stale buffer until the user reloads and then writes against the current revision', async () => {
+ let entity = { entityId:'story:note',kind:'note',name:{ru:'Story'},data:{markdown:'original'} };
+ let revision='old', listener=()=>{};
+ const service = { subscribe(f:()=>void) { listener=f; return ()=>{}; }, catalogRuleset:()=> '2024', list:()=>[entity],
+  resolve:()=>({status:'available',entity,revision}),
+  edit:vi.fn(async (_value: unknown, expected: string) => { if (expected !== revision) throw new Error('Карточка изменилась. Откройте её заново.'); }) };
+ const modal = new ContentPackModal({} as any,service as any,()=>{}); document.body.appendChild(modal.contentEl); modal.onOpen();
+ fireEvent.change(modal.contentEl.querySelector('select[aria-label="Карточка"]')!,{target:{value:'story:note'}});
+ const buffer = JSON.stringify({...entity,data:{markdown:'unsaved'}});
+ fireEvent.input(modal.contentEl.querySelector('textarea')!,{target:{value:buffer}});
+ entity = {...entity,data:{markdown:'updated'}}; revision='new'; listener();
+ expect(modal.contentEl.querySelector('textarea')?.value).toBe(buffer);
+ expect(modal.contentEl.textContent).toContain('Карточка изменилась. Буфер сохранён');
+ fireEvent.click(Array.from(modal.contentEl.querySelectorAll('button')).find(button => button.textContent==='Записать локально')!);
+ await waitFor(()=>expect(service.edit).toHaveBeenCalledWith(expect.objectContaining({data:{markdown:'unsaved'}}),'old'));
+ await waitFor(()=>expect(modal.contentEl.textContent).toContain('Карточка изменилась. Откройте её заново.'));
+ expect(modal.contentEl.querySelector('textarea')?.value).toBe(buffer);
+ fireEvent.click(Array.from(modal.contentEl.querySelectorAll('button')).find(button => button.textContent==='Отбросить буфер и загрузить текущую версию')!);
+ expect(JSON.parse(modal.contentEl.querySelector('textarea')!.value).data.markdown).toBe('updated');
+ fireEvent.input(modal.contentEl.querySelector('textarea')!,{target:{value:JSON.stringify({...entity,data:{markdown:'resolved'}})}});
+ fireEvent.click(Array.from(modal.contentEl.querySelectorAll('button')).find(button => button.textContent==='Записать локально')!);
+ await waitFor(()=>expect(service.edit).toHaveBeenCalledWith(expect.objectContaining({data:{markdown:'resolved'}}),'new'));
+ modal.onClose();
+});
+
+it('keeps an unavailable card buffer copyable until it is explicitly discarded', () => {
+ const entity = { entityId:'story:note',kind:'note',name:{ru:'Story'},data:{markdown:'original'} };
+ let available=true, listener=()=>{};
+ const service = { subscribe(f:()=>void) { listener=f; return ()=>{}; }, catalogRuleset:()=> '2024',
+  list:()=>available ? [entity] : [], resolve:()=>available ? {status:'available',entity,revision:'old'} : {status:'missing'} };
+ const modal = new ContentPackModal({} as any,service as any,()=>{}); document.body.appendChild(modal.contentEl); modal.onOpen();
+ fireEvent.change(modal.contentEl.querySelector('select[aria-label="Карточка"]')!,{target:{value:'story:note'}});
+ fireEvent.input(modal.contentEl.querySelector('textarea')!,{target:{value:'unsaved'}});
+ available=false; listener();
+ const buffer = modal.contentEl.querySelector<HTMLTextAreaElement>('textarea[aria-label="Незаписанный буфер"]')!;
+ expect(buffer.value).toBe('unsaved'); expect(buffer.readOnly).toBe(true);
+ fireEvent.click(Array.from(modal.contentEl.querySelectorAll('button')).find(button => button.textContent==='Отбросить буфер')!);
+ expect(modal.contentEl.querySelector('textarea')).toBeNull();
+ modal.onClose();
+});

@@ -83,6 +83,7 @@ it('requires a decision on local changes before deleting a package and shows dep
  expect(service.deletePack).not.toHaveBeenCalled();
  fireEvent.click(screen.getByText('Отбросить и продолжить'));
  await waitFor(() => expect(service.deletePack).toHaveBeenCalledWith('base'));
+ await waitFor(() => expect(screen.getByText(/Очистка управляемых файлов выполнится при следующем запуске/)).toBeTruthy());
  expect(service.discardChanges).toHaveBeenCalledWith('base'); ui.dispose();
 });
 

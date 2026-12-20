@@ -198,6 +198,49 @@ export class ContentPackService {
 
     constructor(private readonly database: V2Database, private readonly storage: PackStorage) {}
 
+    private readonly active = new Set<Promise<unknown>>();
+    private closing = false;
+
+    private track<T>(operation: () => Promise<T>): Promise<T> {
+        if (this.closing) return Promise.reject(new Error("Сервис пакетов закрывается."));
+        let pending: Promise<T>;
+        try { pending = operation(); }
+        catch (error) { return Promise.reject(error); }
+        this.active.add(pending);
+        void pending.then(() => this.active.delete(pending), () => this.active.delete(pending));
+        return pending;
+    }
+
+    async close(): Promise<void> {
+        this.closing = true;
+        await Promise.allSettled([...this.active]);
+    }
+
+    createPack(input: PackManifest): Promise<void> { return this.track(() => this.createPackOperation(input)); }
+    setPackEnabled(packId: string, enabled: boolean): Promise<void> { return this.track(() => this.setPackEnabledOperation(packId, enabled)); }
+    setCatalog(ruleset: PackManifest["ruleset"], packId?: string, enabled?: boolean): Promise<void> {
+        return this.track(() => this.setCatalogOperation(ruleset, packId, enabled));
+    }
+    remove(id: string, expectedRevision?: string): Promise<void> { return this.track(() => this.removeOperation(id, expectedRevision)); }
+    undoDelete(id: string): Promise<void> { return this.track(() => this.undoDeleteOperation(id)); }
+    inspectPack(bytes: Uint8Array): Promise<PackManifest> { return this.track(() => this.inspectPackOperation(bytes)); }
+    unpublishedTargetsInSnapshot(packId: string, bytes: Uint8Array): Promise<IncomingUse[]> {
+        return this.track(() => this.unpublishedTargetsInSnapshotOperation(packId, bytes));
+    }
+    discardChanges(packId: string): Promise<void> { return this.track(() => this.discardChangesOperation(packId)); }
+    deletePack(packId: string): Promise<void> { return this.track(() => this.deletePackOperation(packId)); }
+    importPack(bytes: Uint8Array, options: { replace?: boolean } = {}): Promise<{ manifest: PackManifest; diagnostics: ReferenceDiagnostic[] }> {
+        return this.track(() => this.importPackOperation(bytes, options));
+    }
+    edit(input: PackEntity, expectedRevision?: string, bytes?: Uint8Array): Promise<void> {
+        return this.track(() => this.editOperation(input, expectedRevision, bytes));
+    }
+    save(packId: string, operationId: string): Promise<{ version: number; path: string }> {
+        return this.track(() => this.saveOperation(packId, operationId));
+    }
+    exportPack(packId: string): Promise<Uint8Array> { return this.track(() => this.exportPackOperation(packId)); }
+    asset(id: string): Promise<Uint8Array> { return this.track(() => this.assetOperation(id)); }
+
     subscribe(listener: () => void): () => void {
         return this.database.subscribe(listener);
     }
@@ -210,7 +253,7 @@ export class ContentPackService {
             })));
     }
 
-    async createPack(input: PackManifest): Promise<void> {
+    private async createPackOperation(input: PackManifest): Promise<void> {
         const manifest = packManifestSchema.parse(input);
         if (manifest.version !== 1) throw new Error("Начальная версия пакета должна быть равна 1.");
         // A recreated draft must not share the generation of an earlier pack
@@ -223,7 +266,7 @@ export class ContentPackService {
         });
     }
 
-    async setPackEnabled(packId: string, enabled: boolean): Promise<void> {
+    private async setPackEnabledOperation(packId: string, enabled: boolean): Promise<void> {
         await this.database.write(db => {
             if (!installedPack(db, packId)) throw new Error("Пакет не установлен.");
             db.run("UPDATE packs SET enabled = ? WHERE pack_id = ?", [Number(enabled), packId]);
@@ -249,7 +292,7 @@ export class ContentPackService {
             ORDER BY l.from_local_id, l.field_path`, [packId])));
     }
 
-    async unpublishedTargetsInSnapshot(packId: string, bytes: Uint8Array): Promise<IncomingUse[]> {
+    private async unpublishedTargetsInSnapshotOperation(packId: string, bytes: Uint8Array): Promise<IncomingUse[]> {
         const reader = await openPack(byteArraySource(bytes));
         if (reader.manifest.packId !== packId) throw new Error("Файл принадлежит другому пакету.");
         const { entities } = await reader.readEntities();
@@ -267,7 +310,7 @@ export class ContentPackService {
         });
     }
 
-    async inspectPack(bytes: Uint8Array): Promise<PackManifest> {
+    private async inspectPackOperation(bytes: Uint8Array): Promise<PackManifest> {
         const reader = await openPack(byteArraySource(Uint8Array.from(bytes)));
         await reader.readEntities();
         await reader.verifyAssets();
@@ -279,7 +322,7 @@ export class ContentPackService {
         return !!current?.version && sha256(bytes) === current.digest;
     }
 
-    async discardChanges(packId: string): Promise<void> {
+    private async discardChangesOperation(packId: string): Promise<void> {
         const current = this.database.read(db => installedPack(db, packId));
         if (!current) throw new Error("Пакет не установлен.");
         let entities: PackEntity[] = [];
@@ -304,12 +347,41 @@ export class ContentPackService {
         });
     }
 
-    async deletePack(packId: string): Promise<void> {
+    private async deletePackOperation(packId: string): Promise<void> {
+        packIdSchema.parse(packId);
+        const marker = `cleanup/${randomUUID()}.json`;
+        await this.writeArtifact(marker, new TextEncoder().encode(JSON.stringify({ packId })));
         await this.database.write(db => {
             if (!installedPack(db, packId)) throw new Error("Пакет не установлен.");
             if (rows(db, "SELECT 1 FROM entity_changes WHERE pack_id = ? LIMIT 1", [packId]).length) throw new Error("В пакете есть локальные правки.");
             db.run("DELETE FROM packs WHERE pack_id = ?", [packId]);
         });
+    }
+
+    /** Called before exposing the service, when no readers or writers are active. */
+    async cleanupDeletedPacks(): Promise<void> {
+        const markers = await this.storage.list("cleanup");
+        for (const marker of markers) {
+            try {
+                const bytes = await this.storage.read(marker);
+                if (!bytes) continue;
+                const { packId } = JSON.parse(new TextDecoder().decode(bytes)) as { packId: string };
+                packIdSchema.parse(packId);
+                // Both retained SQLite generations must describe the same current state.
+                await this.database.write(() => {});
+                const generations = (await this.storage.list("")).filter(path => /^database\.\d+\.\d+\.[a-f0-9]{64}\.sqlite$/.test(path));
+                if (generations.length > 2) continue;
+                const retained = this.database.read(db => new Set(rows(db, `SELECT snapshot_path FROM packs WHERE pack_id = ? AND snapshot_path IS NOT NULL
+                    UNION SELECT snapshot_path FROM pack_publish_receipts WHERE pack_id = ?
+                    UNION SELECT blob_path FROM draft_assets WHERE pack_id = ?`, [packId, packId, packId]).map(([path]) => String(path))));
+                for (const directory of [`packs/${packId}`, `draft-assets/${packId}`]) {
+                    for (const path of await this.storage.list(directory)) if (!retained.has(path)) await this.storage.remove(path);
+                }
+                await this.storage.remove(marker);
+            } catch {
+                // A later startup retries; successful deletion remains committed.
+            }
+        }
     }
 
     list(filter?: CatalogFilter): PackEntity[] {
@@ -349,7 +421,7 @@ export class ContentPackService {
         return this.database.read(db => rows(db, "SELECT active_ruleset FROM catalog_settings WHERE id = 1")[0][0]) as PackManifest["ruleset"];
     }
 
-    async setCatalog(ruleset: PackManifest["ruleset"], packId?: string, enabled?: boolean): Promise<void> {
+    private async setCatalogOperation(ruleset: PackManifest["ruleset"], packId?: string, enabled?: boolean): Promise<void> {
         if ((packId === undefined) !== (enabled === undefined)) throw new Error("Укажите пакет и состояние включения.");
         await this.database.write(db => {
             db.run("UPDATE catalog_settings SET active_ruleset = ? WHERE id = 1", [ruleset]);
@@ -359,7 +431,7 @@ export class ContentPackService {
         });
     }
 
-    async importPack(bytes: Uint8Array, options: { replace?: boolean } = {}): Promise<{
+    private async importPackOperation(bytes: Uint8Array, options: { replace?: boolean } = {}): Promise<{
         manifest: PackManifest; diagnostics: ReferenceDiagnostic[];
     }> {
         const input = Uint8Array.from(bytes);
@@ -425,7 +497,7 @@ export class ContentPackService {
         return { manifest, diagnostics: imported.diagnostics };
     }
 
-    async edit(input: PackEntity, expectedRevision?: string, bytes?: Uint8Array): Promise<void> {
+    private async editOperation(input: PackEntity, expectedRevision?: string, bytes?: Uint8Array): Promise<void> {
         const entity = packEntitySchema.parse(input);
         const ids = splitId(entity.entityId);
         for (const reference of referencesOf(entity)) entityIdSchema.parse(reference.targetId);
@@ -458,7 +530,7 @@ export class ContentPackService {
         });
     }
 
-    async remove(id: string, expectedRevision?: string): Promise<void> {
+    private async removeOperation(id: string, expectedRevision?: string): Promise<void> {
         const ids = splitId(id);
         await this.database.write(db => {
             const state = entityState(db, ids);
@@ -470,7 +542,7 @@ export class ContentPackService {
         });
     }
 
-    async undoDelete(id: string): Promise<void> {
+    private async undoDeleteOperation(id: string): Promise<void> {
         const ids = splitId(id);
         await this.database.write(db => {
             const state = entityState(db, ids);
@@ -485,7 +557,7 @@ export class ContentPackService {
         });
     }
 
-    save(packId: string, operationId: string): Promise<{ version: number; path: string }> {
+    private saveOperation(packId: string, operationId: string): Promise<{ version: number; path: string }> {
         packIdSchema.parse(packId);
         if (!operationId.trim()) throw new Error("Укажите ID операции сохранения.");
         const pending = this.saves.get(packId);
@@ -498,13 +570,13 @@ export class ContentPackService {
         return saved;
     }
 
-    async exportPack(packId: string): Promise<Uint8Array> {
+    private async exportPackOperation(packId: string): Promise<Uint8Array> {
         const published = this.database.read(db => installedPack(db, packId));
         if (!published?.version) throw new Error("Сначала сохраните пакет.");
         return this.checkedFile(published.path, published.digest);
     }
 
-    async asset(id: string): Promise<Uint8Array> {
+    private async assetOperation(id: string): Promise<Uint8Array> {
         const ids = splitId(id);
         const { entity, draft, published } = this.database.read(db => ({
             entity: this.get(id)?.entity, draft: draftAsset(db, ids), published: installedPack(db, ids[0]),
