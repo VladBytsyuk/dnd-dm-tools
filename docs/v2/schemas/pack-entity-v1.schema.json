@@ -1,90 +1,391 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "D&D DM Tools pack entity envelope v1",
-  "description": "Validates the shared envelope. Payload, references and identity within the pack are validated separately.",
-  "type": "object",
-  "additionalProperties": false,
-  "required": [
-    "entityId",
-    "kind",
-    "name",
-    "data"
+  "oneOf": [
+    {
+      "$ref": "#/$defs/__schema0"
+    },
+    {
+      "$ref": "#/$defs/__schema8"
+    },
+    {
+      "$ref": "#/$defs/__schema9"
+    },
+    {
+      "$ref": "#/$defs/__schema10"
+    },
+    {
+      "$ref": "#/$defs/__schema11"
+    }
   ],
-  "properties": {
-    "entityId": {
+  "title": "D&D DM Tools pack entity v1",
+  "$defs": {
+    "__schema0": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "spell"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9
+            },
+            "school": {
+              "type": "string"
+            },
+            "additionalType": {
+              "type": "string"
+            },
+            "components": {
+              "type": "object",
+              "properties": {
+                "v": {
+                  "type": "boolean"
+                },
+                "s": {
+                  "type": "boolean"
+                },
+                "m": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            },
+            "time": {
+              "type": "string"
+            },
+            "range": {
+              "type": "string"
+            },
+            "duration": {
+              "type": "string"
+            },
+            "concentration": {
+              "type": "boolean"
+            },
+            "ritual": {
+              "type": "boolean"
+            },
+            "description": {
+              "type": "string"
+            },
+            "upper": {
+              "type": "string"
+            },
+            "classes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema7"
+              }
+            },
+            "subclasses": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema7"
+              }
+            }
+          },
+          "required": [
+            "level",
+            "school",
+            "components",
+            "time",
+            "range",
+            "duration",
+            "description"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema1": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9._-]{0,79}:[a-z0-9][a-z0-9._-]{0,95}(?![\\s\\S])"
     },
-    "kind": {
-      "enum": [
-        "monster",
-        "spell",
-        "weapon",
-        "armor",
-        "equipment",
-        "magic-item",
-        "background",
-        "feat",
-        "class",
-        "subclass",
-        "race",
-        "subrace",
-        "rule-group",
-        "rule",
-        "condition",
-        "adventure",
-        "scene",
-        "playlist",
-        "track",
-        "asset",
-        "note",
-        "encounter",
-        "character-sheet"
-      ]
-    },
-    "name": {
+    "__schema2": {
       "type": "object",
-      "additionalProperties": false,
       "properties": {
         "ru": {
-          "type": "string",
-          "minLength": 1,
-          "pattern": "\\S"
+          "$ref": "#/$defs/__schema3"
         },
         "en": {
-          "type": "string",
-          "minLength": 1,
-          "pattern": "\\S"
+          "$ref": "#/$defs/__schema5"
         }
       },
+      "additionalProperties": false,
       "minProperties": 1
     },
-    "source": {
+    "__schema3": {
+      "$ref": "#/$defs/__schema4"
+    },
+    "__schema4": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "__schema5": {
+      "$ref": "#/$defs/__schema4"
+    },
+    "__schema6": {
       "type": "object",
-      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/__schema4"
+        },
+        "code": {
+          "$ref": "#/$defs/__schema4"
+        },
+        "pages": {
+          "$ref": "#/$defs/__schema4"
+        },
+        "group": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "code": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "code"
+          ],
+          "additionalProperties": false
+        },
+        "homebrew": {
+          "type": "boolean"
+        }
+      },
       "required": [
         "name"
       ],
-      "properties": {
-        "name": {
-          "type": "string",
-          "minLength": 1,
-          "pattern": "\\S"
-        },
-        "code": {
-          "type": "string",
-          "minLength": 1,
-          "pattern": "\\S"
-        },
-        "pages": {
-          "type": "string",
-          "minLength": 1,
-          "pattern": "\\S"
-        }
-      }
+      "additionalProperties": false
     },
-    "data": {
-      "type": "object"
+    "__schema7": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "label": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "class": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "entityId"
+      ],
+      "additionalProperties": false
+    },
+    "__schema8": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "scene"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "description": {
+              "type": "string"
+            },
+            "campaignName": {
+              "type": "string"
+            },
+            "noteId": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "trackId": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "encounterIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema1"
+              },
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "encounterIds"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema9": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "note"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "markdown": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "markdown"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema10": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "track"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "atmosphere": {
+              "type": "string"
+            },
+            "normalAudioId": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "combatAudioId": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "loop": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "loop"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema11": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "asset"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "fileName": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "mediaType": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*(?![\\s\\S])"
+            },
+            "byteLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "fileName",
+            "mediaType",
+            "byteLength"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
     }
   }
 }

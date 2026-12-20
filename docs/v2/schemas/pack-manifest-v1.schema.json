@@ -1,8 +1,35 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "D&D DM Tools pack manifest v1",
   "type": "object",
-  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "$ref": "#/$defs/__schema0"
+    },
+    "formatVersion": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "packId": {
+      "$ref": "#/$defs/__schema2"
+    },
+    "version": {
+      "$ref": "#/$defs/__schema3"
+    },
+    "title": {
+      "$ref": "#/$defs/__schema4"
+    },
+    "ruleset": {
+      "$ref": "#/$defs/__schema5"
+    },
+    "description": {
+      "$ref": "#/$defs/__schema6"
+    },
+    "license": {
+      "$ref": "#/$defs/__schema7"
+    },
+    "dependencies": {
+      "$ref": "#/$defs/__schema8"
+    }
+  },
   "required": [
     "format",
     "formatVersion",
@@ -12,66 +39,64 @@
     "ruleset",
     "dependencies"
   ],
-  "properties": {
-    "format": {
+  "additionalProperties": false,
+  "title": "D&D DM Tools pack manifest v1",
+  "$defs": {
+    "__schema0": {
+      "type": "string",
       "const": "dnd-dm-tools-pack"
     },
-    "formatVersion": {
+    "__schema1": {
+      "type": "number",
       "const": 1
     },
-    "packId": {
-      "$ref": "#/$defs/packId"
+    "__schema2": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,79}(?![\\s\\S])"
     },
-    "version": {
+    "__schema3": {
       "type": "integer",
       "minimum": 1,
       "maximum": 9007199254740991
     },
-    "title": {
+    "__schema4": {
       "type": "string",
-      "minLength": 1,
       "pattern": "\\S"
     },
-    "ruleset": {
+    "__schema5": {
+      "type": "string",
       "enum": [
         "2014",
         "2024"
       ]
     },
-    "description": {
+    "__schema6": {
       "type": "string"
     },
-    "license": {
-      "type": "string",
-      "minLength": 1,
-      "pattern": "\\S"
+    "__schema7": {
+      "$ref": "#/$defs/__schema4"
     },
-    "dependencies": {
+    "__schema8": {
       "type": "array",
-      "uniqueItems": true,
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "packId"
-        ],
-        "properties": {
-          "packId": {
-            "$ref": "#/$defs/packId"
-          },
-          "title": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": "\\S"
-          }
+        "$ref": "#/$defs/__schema9"
+      },
+      "uniqueItems": true
+    },
+    "__schema9": {
+      "type": "object",
+      "properties": {
+        "packId": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "title": {
+          "$ref": "#/$defs/__schema4"
         }
-      }
-    }
-  },
-  "$defs": {
-    "packId": {
-      "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9._-]{0,79}(?![\\s\\S])"
+      },
+      "required": [
+        "packId"
+      ],
+      "additionalProperties": false
     }
   }
 }
