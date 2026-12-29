@@ -16,6 +16,7 @@ export class EquipmentSidePanel extends BaseSidePanel<SmallItem, FullItem, Equip
     async mountSvelteComponent(element: Element) {
         const filterConfig: FilterConfig<EquipmentFilters>[] = [
             { key: 'sources', label: 'Источник' },
+            { key: 'categories', label: 'Категории' },
         ];
 
         return mount(BaseSidePanelUi, {
@@ -23,7 +24,7 @@ export class EquipmentSidePanel extends BaseSidePanel<SmallItem, FullItem, Equip
             props: {
                 panelKey: this.getKey(),
                 initialFullItem: this.fullItem,
-                initialFilters: emptyFilters<EquipmentFilters>(['sources']),
+                initialFilters: emptyFilters<EquipmentFilters>(['sources', 'categories']),
                 repository: this.repository,
                 uiEventListener: this.uiEventListener,
                 filterConfig,

@@ -20,9 +20,11 @@ import UserCog from "lucide-svelte/icons/user-cog";
 		onEntityLinkClick?: (link: FullSpellEntityLink) => void | Promise<void>;
 		theme?: "dark" | "light";
 		editable?: boolean;
+		packReferences?: boolean;
+		packMarkdown?: boolean;
 	};
 
-	let { spell = $bindable<FullSpellViewModel>(), onCopySpell, onCopyText, onEntityLinkClick, theme = "dark", editable = false }: Props = $props();
+	let { spell = $bindable<FullSpellViewModel>(), onCopySpell, onCopyText, onEntityLinkClick, theme = "dark", editable = false, packReferences = false, packMarkdown = false }: Props = $props();
 
 	const accentBackground = "var(--full-spell-accent)";
 	let accentColor = $derived(colorForTheme("var(--ds-spell-sub)"));
@@ -47,13 +49,26 @@ import UserCog from "lucide-svelte/icons/user-cog";
 	]);
 
 	$effect(() => {
-		if (editable && !spell.higherLevels) spell.higherLevels = { html: "" };
+		if (editable && !spell.higherLevels && !packReferences) spell.higherLevels = { html: "" };
 	});
 
 	function updateClassLinks(text: string, current: FullSpellViewModel["classes"]): FullSpellViewModel["classes"] {
 		return text.split(",").map((part) => part.trim()).filter(Boolean).map((name) => {
 			const existing = current?.find((value) => value.name === name);
 			return existing ?? { name, url: `/classes/${name.toLocaleLowerCase("ru").replace(/\s+/gu, "-")}` };
+		});
+	}
+
+	function formatPackLinks(links: FullSpellViewModel["classes"]): string {
+		return (links ?? []).map(link => link.name && link.name !== link.url ? `${link.name} [${link.url}]` : link.url).join(", ");
+	}
+
+	function updatePackLinks(text: string, current: FullSpellViewModel["classes"]): FullSpellViewModel["classes"] {
+		return text.split(",").map(part => part.trim()).filter(Boolean).map((part, index) => {
+			const match = /^(.*?)\s*\[([^\]]+)\]$/u.exec(part);
+			const url = match ? match[2] : part;
+			const previous = current?.[index]?.url === url ? current[index] : current?.find(link => link.url === url);
+			return { ...previous, url, name: match ? match[1] : previous?.name ?? url };
 		});
 	}
 
@@ -110,7 +125,7 @@ import UserCog from "lucide-svelte/icons/user-cog";
 		{theme}
 	/>
 
-	{#if editable || spell.description.html}
+	{#if editable || (!packMarkdown && spell.description.html)}
 		<TextBlock
 			bind:html={spell.description.html}
 			accentColor={accentColor}
@@ -120,7 +135,7 @@ import UserCog from "lucide-svelte/icons/user-cog";
 		/>
 	{/if}
 
-	{#if editable || spell.higherLevels?.html}
+	{#if editable || (!packMarkdown && spell.higherLevels?.html)}
 		<FilledTextBlock
 			html={spell.higherLevels?.html ?? ""}
 			onHtmlChange={updateHigherLevels}
@@ -132,7 +147,24 @@ import UserCog from "lucide-svelte/icons/user-cog";
 		/>
 	{/if}
 
-	{#if footerText || editable}
+	{#if packReferences}
+		<footer class="pack-references">
+			{#if editable}
+				<label>Классы <input aria-label="Классы" value={formatPackLinks(spell.classes)} placeholder="Название [packId:localId]" onchange={(event) => spell.classes = updatePackLinks(event.currentTarget.value, spell.classes)} /></label>
+				<label>Подклассы <input aria-label="Подклассы" value={formatPackLinks(spell.subclasses)} placeholder="Название [packId:localId]" onchange={(event) => spell.subclasses = updatePackLinks(event.currentTarget.value, spell.subclasses)} /></label>
+			{:else}
+				{#each [{ label: "Классы", links: spell.classes }, { label: "Подклассы", links: spell.subclasses }] as group (group.label)}
+					{#if group.links?.length}
+						<div>{group.label}:
+							{#each group.links as link, index}
+								{#if index > 0}, {/if}<button type="button" onclick={() => onEntityLinkClick?.({ href: link.url, label: link.name })}>{link.name || link.url}</button>
+							{/each}
+						</div>
+					{/if}
+				{/each}
+			{/if}
+		</footer>
+	{:else if footerText || editable}
 		<Footer text={footerText} fields={footerFields} {editable} {theme} />
 	{/if}
 </article>
@@ -167,4 +199,8 @@ import UserCog from "lucide-svelte/icons/user-cog";
 
 	.full-spell[data-theme="light"] { color: #1f2937; }
 	.full-spell :global(.full-item-header) { margin-bottom: 0; }
+	.pack-references { display: grid; gap: 4px; color: inherit; font-size: 12px; }
+	.pack-references label { display: flex; gap: 6px; }
+	.pack-references input { flex: 1; min-width: 0; }
+	.pack-references button { padding: 0; border: 0; background: transparent; color: inherit; text-decoration: underline; cursor: pointer; }
 </style>

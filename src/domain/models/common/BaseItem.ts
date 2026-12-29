@@ -6,4 +6,7 @@ export interface BaseItem {
     url: string;
     /** Runtime metadata; absent values are legacy remote entities. */
     origin?: EntityOrigin;
+    /** Revision of a card read from the installed pack catalog. */
+    packRevision?: string;
+    packRuleset?: "2014" | "2024";
 }

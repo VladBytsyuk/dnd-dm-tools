@@ -9,6 +9,20 @@ type EntityKind = PackEntity["kind"];
 
 const kindLabels: Record<EntityKind, string> = {
     spell: "Заклинание",
+    feat: "Черта",
+    equipment: "Снаряжение",
+    weapon: "Оружие",
+    armor: "Доспех",
+    "magic-item": "Магический предмет",
+    race: "Раса",
+    subrace: "Подраса",
+    monster: "Существо",
+    background: "Предыстория",
+    class: "Класс",
+    subclass: "Подкласс",
+    "rule-group": "Раздел правил",
+    rule: "Правило",
+    condition: "Состояние",
     scene: "Сцена",
     note: "Заметка",
     track: "Трек",
@@ -282,6 +296,34 @@ export class ContentPackModal extends Modal {
             preview.createEl("p", { text: `Уровень ${level} · ${school} · ${time} · ${range} · ${duration}` });
             await this.renderMarkdown(entity.entityId, description, preview, component, path);
             if (upper !== undefined) await this.renderMarkdown(entity.entityId, upper, preview, component, path);
+        } else if (entity.kind === "monster") {
+            preview.createEl("p", { text: `Опасность ${entity.data.challengeRating}` });
+            if (entity.data.description !== undefined) await this.renderMarkdown(entity.entityId, entity.data.description, preview, component, path);
+        } else if (entity.kind === "background") {
+            await this.renderMarkdown(entity.entityId, entity.data.associatedMarkdown ?? entity.data.description, preview, component, path);
+        } else if (entity.kind === "class" || entity.kind === "subclass") {
+            if (entity.kind === "subclass") this.renderLink(preview, entity.data.parentId);
+            if (entity.data.content !== undefined) await this.renderMarkdown(entity.entityId, entity.data.content, preview, component, path);
+        } else if (entity.kind === "weapon") {
+            if (entity.data.description !== undefined) await this.renderMarkdown(entity.entityId, entity.data.description, preview, component, path);
+            if (entity.data.special !== undefined) await this.renderMarkdown(entity.entityId, entity.data.special, preview, component, path);
+            for (const property of entity.data.properties) {
+                if (property.entityId) this.renderLink(preview, property.entityId, property.name);
+                else preview.createEl("p", { text: property.name });
+                await this.renderMarkdown(entity.entityId, property.description, preview, component, path);
+            }
+        } else if (entity.kind === "armor") {
+            await this.renderMarkdown(entity.entityId, entity.data.description, preview, component, path);
+        } else if (entity.kind === "equipment") {
+            if (entity.data.categories.length) preview.createEl("p", { text: entity.data.categories.join(", ") });
+            await this.renderMarkdown(entity.entityId, entity.data.description, preview, component, path);
+        } else if (entity.kind === "feat") {
+            if (entity.data.requirements) await this.renderMarkdown(entity.entityId, entity.data.requirements, preview, component, path);
+            await this.renderMarkdown(entity.entityId, entity.data.description, preview, component, path);
+        } else if (entity.kind === "rule-group" || entity.kind === "rule" || entity.kind === "condition") {
+            if (entity.data.description !== undefined) await this.renderMarkdown(entity.entityId, entity.data.description, preview, component, path);
+            const groupId = entity.kind === "rule-group" ? entity.data.parentId : entity.data.groupId;
+            if (groupId) this.renderLink(preview, groupId);
         } else if (entity.kind === "scene") {
             const { description, campaignName, noteId, trackId, encounterIds } = entity.data;
             if (campaignName) preview.createEl("p", { text: campaignName });
@@ -312,6 +354,8 @@ export class ContentPackModal extends Modal {
                     this.renderLink(slot, id, undefined, result);
                 }
             }
+        } else if (entity.kind === "magic-item" || entity.kind === "race" || entity.kind === "subrace") {
+            await this.renderMarkdown(entity.entityId, entity.data.description, preview, component, path);
         } else {
             await this.renderAsset(entity, preview, component);
         }

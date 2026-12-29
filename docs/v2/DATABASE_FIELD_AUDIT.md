@@ -1,14 +1,14 @@
 # Сверка полей доменных моделей с проектом SQLite
 
-Сверка выполнена по моделям из `src/domain/models` и [SQL-схеме](schemas/database-v2.sql). Для Full-моделей учтены унаследованные поля Small и BaseItem. Связанные структуры проверены по их определениям. **Итог: полного отображения полей пока нет.** Наличие таблицы для типа и прохождение DDL не доказывают сохранение всех значений.
+Сверка выполнена по моделям из `src/domain/models` и [SQL-схеме](schemas/database-v2.sql). Для Full-моделей учтены унаследованные поля Small и BaseItem. Связанные структуры проверены по их определениям. Карта пакетов этапа 4 приведена ниже; модели вне его объёма по-прежнему имеют пробелы. Наличие таблицы и прохождение DDL сами по себе не доказывают сохранение всех значений в интерфейсе.
 
 ## Общие поля
 
 | Поля моделей | Отображение и пробелы |
 | --- | --- |
 | `BaseItem.name.rus/eng`, ID | `entities.name_ru/name_en`, ключ `(pack_id, local_id)`. URL карточки и старый числовой ключ заменяются полным ID. `origin` описывает старый механизм загрузки. |
-| `source.shortName/name/group/homebrew` | `sources.code/name` и связь с сущностью есть. Для имени и кода группы и признака homebrew отображения пока нет. Признак homebrew самой карточки, где он есть, проверять отдельно от источника. |
-| `Type.name/order` | Имя обычно попадает в колонку типа. Порядок типа в таблицах справочников явно не хранится. |
+| `source.shortName/name/group/homebrew` | `sources.code/name` и связь с сущностью есть. Индивидуальные имя и код группы, страницы и признак homebrew находятся в `entities.source_group_name/source_group_code/source_pages/source_homebrew`. Признак homebrew самой карточки, где он есть, проверять отдельно от источника. |
+| `Type.name/order` | Имя обычно попадает в колонку типа. Порядок сохраняется в соответствующих `*_type_order` или `type_order`, если предусмотрен схемой типа. |
 | URL вложений, родителей и ссылок | Требуют преобразования в ID и строки отношений. Если у ссылки есть самостоятельная подпись, значок или дополнительный текст, одного ID недостаточно. |
 
 ## Справочники
@@ -16,16 +16,16 @@
 | Исходная модель | Поля с отображением | Нужна доработка или решение |
 | --- | --- | --- |
 | `FullSpell` | Уровень, школа, дополнительный тип, компоненты V/S/M, дальность, время, длительность, ритуал, концентрация, описание, усиление, ссылки на классы и подклассы. | `Class.icon/class` и самостоятельная подпись связи при отсутствии цели. Числовой ID и URL заменяются. |
-| `FullMonster` | Тип, размер в общем виде, CR, опыт, КД, HP, бонус мастерства, характеристики, скорости, навыки и спасброски, категории иммунитетов, языков и окружения, действия и описание. | `Size.rus/eng/cell`, `Hits.sign/bonus/text`, текстовые значения бонуса мастерства и пассивного восприятия, числовые дальности чувств, короткие коды спасбросков, числовые значения `NamedValue`, счётчик мифических действий, `lair.action/effect`, дополнительные подписи ссылок на броню. Поля действий `entityUrl/weaponUrl` требуют явного соответствия ролям. |
-| `FullWeapon` | Тип, формула и тип урона, цена, вес, особенность, описание, имена и описания свойств. | `properties[].distance` у конкретного свойства, порядок типа, homebrew. URL свойства заменяется ссылкой, где цель существует. |
-| `FullArmor` | Тип, цена, КД, требование, помеха, вес, описание, длительность. | Порядок типа. Сохранить исходный текст КД даже при наличии числовой проекции. |
-| `FullItem` | Цена, вес, описание, категории. | Homebrew. |
-| `FullArtifact` | Тип, цена, описание, редкость в одном поле, необходимость настройки, DMG/XGE-цены, варианты настройки и связи с картинками и базовыми предметами. | `rarity.type/name/short` по отдельности, порядок типа, homebrew и подписи `detailType[].name/type` рядом со ссылкой. |
-| `FullBackground` | Навыки и снаряжение в строках выдачи, владение инструментами, золото, язык, умение, персонализация, заголовки и ячейки таблиц. | Homebrew и тип каждой таблицы персонализации. `associatedHtml` требует переноса содержимого в согласованный текст или структурированные строки. |
-| `FullFeat` | Требования и описание. | Homebrew. |
-| `FullClass` | Кость хитов, тип архетипа, связь с родителем и структурированная прогрессия. | Проверить обратимость формулы `dice` при хранении числом. `isArchetype` выражается разделением типов. Содержимое `associatedHtml` нужно перенести с сохранением значимых разделов и таблиц. |
-| `FullRace` | Размер, тип, изображение по ссылке, скорости, навыки, способности, дополнительные разделы, подрасы через обратную связь. | Поля `group`, `AbilityBonus.key/shortName` и порядок типа. Для скорости проверить сохранение `additional`, для разделов — преобразование HTML. |
-| `DmScreenItem` | Порядок, описание, значок, источник, связь с разделом, дети через обратную связь. | Преобразование текстовой `group` в ID должно сохранять различимые исходные группы и иерархию. |
+| `FullMonster` | Тип, размер в общем виде, CR, опыт, КД, HP, бонус мастерства, характеристики, скорости, навыки и спасброски, категории иммунитетов, языков и окружения, действия и описание. | Указанные вложенные поля и раздельные роли ссылок действий отображены в карте этапа 4 ниже. Проверять сохранность при правке карточки отдельно от обратимости SQL. |
+| `FullWeapon` | `weapons.weapon_type/weapon_type_order`, `damage_dice/damage_type`, `price_text`, `weight_lb`, `special`, `description`, `homebrew`; свойства в `weapon_properties` по позиции, включая `distance`. | URL свойства заменяется полным ID в `entity_refs` с ролью `weapon.property`; разрешение цели требует переноса правил. |
+| `FullArmor` | `armor.armor_type/armor_type_order`, `price_text`, `ac_text`, `strength_requirement`, `stealth_disadvantage`, `weight_lb`, `description`, `donning_time`. | Текст КД и длительности сохраняется без числового преобразования. |
+| `FullItem` | Цена — `equipment.price_text`, вес — `weight_lb`, описание — `description`, homebrew карточки — `homebrew`; категории в `equipment_categories.category` с порядком в `position`. | Дубликаты и пустые категории сохраняются; нулевая масса отличается от отсутствующей. |
+| `FullArtifact` | Тип, цена, описание, редкость в одном поле, необходимость настройки, DMG/XGE-цены, варианты настройки и связи с картинками и базовыми предметами. | Отдельные поля редкости, порядок типа, homebrew и подписи `detailType[].name/type` отображены в карте этапа 4 ниже. |
+| `FullBackground` | Навыки и снаряжение в строках выдачи, владение инструментами, золото, язык, умение, персонализация, заголовки и ячейки таблиц. | Homebrew, тип таблицы и `associatedMarkdown` отображены в карте этапа 4 ниже; преобразование старого HTML в Markdown требует отдельной миграции. |
+| `FullFeat` | Требования и описание в `feats.prerequisite_text/description`, homebrew карточки — в `feats.homebrew`; source.homebrew хранится отдельно в `entities.source_homebrew`. | Ссылки в тексте извлекаются из Markdown. |
+| `FullClass` | Кость хитов, тип архетипа, связь с родителем и структурированная прогрессия. | `dice` сохраняется текстом в `dice_text`; `isArchetype` выражается kind `class/subclass`. Содержимое пакета `content` хранится как Markdown в `description`; преобразование старого `associatedHtml` относится к миграции. |
+| `FullRace` | Размер, тип, изображение по ссылке, скорости, навыки, способности, дополнительные разделы, подрасы через обратную связь. | `group`, ключ и краткое имя способности, порядок типа и `speed.additional` отображены в карте этапа 4 ниже. Преобразование старых HTML-разделов требует отдельной миграции. |
+| `DmScreenItem` | Порядок, описание, значок, источник, связь с разделом, дети через обратную связь. | Текстовая группа и ссылка на родительский раздел хранятся отдельно; роли описаны в карте этапа 4 ниже. |
 
 ## Кампании, встречи и листы
 
@@ -68,10 +68,55 @@
 | `spell.data.components.v/s/m` | `spells.verbal/somatic/material`. Объект `components` восстанавливается и при отсутствии всех компонентов. |
 | `spell.data.time/range/duration/concentration/ritual/description/upper` | `spells.casting_time/range_text/duration/concentration/ritual/description/higher_levels`. |
 | `spell.data.classes[]/subclasses[]` | `spells.has_classes/has_subclasses` различают отсутствующий и пустой массив. `entity_refs` с ролями `spell.class` и `spell.subclass` хранит `entityId` в целевой паре ключей, позицию в `ordinal`, а `label/icon/class` в одноимённых колонках. Повтор цели сохраняется как отдельное вхождение. |
+| `feat.data.requirements/description/homebrew` | `feats.prerequisite_text/description/homebrew`; NULL в `homebrew` означает отсутствие, а `0` — `false`. Для базы версии 1 колонка добавляется миграцией до чтения каталога. |
+| `equipment.data.price/weight/description/homebrew` | `equipment.price_text/weight_lb/description/homebrew`; NULL в необязательных полях означает отсутствие, пустая цена и нулевая масса остаются значениями. |
+| `equipment.data.categories[]` | `equipment_categories.category`, позиции в `position`; строки считываются по порядку, включая повторы. |
+| `weapon.data.type/damage/price/weight/homebrew/special/description` | `weapons.weapon_type/weapon_type_order`, `damage_dice/damage_type`, `price_text/weight_lb/homebrew/special/description`. Пустые значения отличаются от отсутствующих. `mastery2024` хранится в `weapon_masteries_2024.mastery_code` и допускается только в пакете редакции 2024. |
+| `weapon.data.properties[]` | `weapon_properties.position/name/description/distance`; необязательный полный ID хранится в `entity_refs` с ролью `weapon.property` и той же позицией. |
+| `armor.data.type/armorClass/price/weight/description/disadvantage/requirement/duration` | `armor.armor_type/armor_type_order/ac_text/price_text/weight_lb/description/stealth_disadvantage/strength_requirement/donning_time`. Текст КД и длительности восстанавливается без нормализации. |
 | `scene.data.description/campaignName` | `scenes.description/campaign_name`. |
 | `scene.data.noteId/trackId/encounterIds[]` | Полные ID из `entity_refs` с ролями `scene.note/scene.track/scene.encounter`. Массив встреч собирается по `ordinal`, в том числе как `[]`. |
 | `note.data.markdown` | `notes.markdown`. Исходный текст сохраняется целиком. |
 | `track.data.atmosphere/loop/normalAudioId/combatAudioId` | `tracks.atmosphere/loop` и полные ID из `entity_refs` с раздельными ролями `track.normal-audio/track.combat-audio`. |
 | `asset.data.fileName/mediaType/byteLength` | `assets.file_name/media_type/byte_length`. Байты читаются из секции с `local_id` управляемого пакета или из закреплённого в `draft_assets.blob_path` файла. |
 
-Ссылки из Markdown извлекаются парсером этапа 1. Запись в `entity_refs` для каждого использования включает исходное поле и позицию, например `data.markdown@12:8`. Это сохраняет отдельную диагностику для нескольких ссылок в одном поле, в том числе при использовании одного определения Markdown. Ссылки на класс, подкласс и встречу сохраняются с полным ID и метаданными. Сами эти типы находятся за пределами формата пяти типов этапа 1.
+Для интерфейса книги заклинаний `PackSpellbookRepository` преобразует `entityId` в `url`, `name.ru/en` в `name.rus/eng`, `source.code` в `shortName`, `source.group.code` в `group.shortName`, а каждую связь класса — в `url/name/icon/class`. Когда код источника отсутствует, в интерфейсе вместо него показывается название источника. Редактор использует исходную ревизию и сохраняет неотображаемые `source.pages` и отсутствующие значения, если их экранное представление не изменилось. Полный ID нельзя изменить при правке. Отсутствующие и пустые списки связей восстанавливаются отдельно; новая связь задаётся полным ID. Фильтры уровней, школ, источников и классов, поиск по обоим именам и страницы списка применяются в SQLite. Разрешение ссылки зависит от доступности целевого типа и включённости пакета; классы и подклассы хранятся в каталоге этапа 4.
+
+Ссылки из Markdown извлекаются парсером этапа 1. Запись в `entity_refs` для каждого использования включает исходное поле и позицию, например `data.markdown@12:8`. Это сохраняет отдельную диагностику для нескольких ссылок в одном поле, в том числе при использовании одного определения Markdown. Ссылки на класс, подкласс и встречу сохраняются с полным ID и метаданными. Классы и подклассы добавлены в формате этапа 4; встречи относятся к последующему этапу.
+
+## Карта SQL справочников этапа 4
+
+Ниже `data.*` обозначает поля формата пакета; соответствие старым моделям указано там, где имена отличаются. Карта сверена с `monsterRows.ts`, `backgroundRows.ts`, `artifactRows.ts`, `classRows.ts`, `raceRows.ts`, `rows.ts` и `references.ts`. Общие ID, имена и source хранятся в `entities` и `sources`, как указано выше. Все дочерние таблицы используют `(pack_id, local_id)` владельца. Полный ID ссылки восстанавливается из `entity_refs.to_pack_id:to_local_id`; `ordinal` связывает её с позицией соответствующего элемента. Это описание хранения, а не утверждение, что каждый вариант редактирования в UI уже проверен.
+
+| Поле | Таблицы и колонки |
+| --- | --- |
+| Монстр `type` | `monsters.creature_type`, `type_is_object`, `type_order`; исходная строка отличается от объекта. |
+| `challengeRating`, `size.rus/eng/cell`, `experience`, `proficiencyBonus`, `alignment`, `armorClass` | `monsters.challenge_text`, `size_ru/size_en/size_cell`, `experience`, `proficiency_text`, `alignment`, `armor_class`. `challenge_rating` — производное число для фильтра, исходный текст восстанавливается из `challenge_text`. |
+| `hits.average/formula/sign/bonus/text` | `monsters.hit_points/hit_formula/hit_sign/hit_bonus/hit_text`. Наличие объекта — флаг `hits` в `presence_flags`; NULL необязательной колонки отличается от пустой строки и нуля. |
+| `ability` | `monster_abilities.ability/score`; наличие объекта — `presence_flags`. |
+| `speed[]` | `monster_ordered_values` category `speed`: `position/name/value_number/auxiliary` для имени, значения и `additional`. |
+| `savingThrows[]`, `skills[]`, `feats[]` | `monster_ordered_values` с одноимённой category, `position/name`; `value_text/value_number/value_kind` сохраняют тип значения, а `auxiliary` хранит `savingThrows.shortName`. |
+| `damageVulnerabilities[]`, `damageResistances[]`, `damageImmunities[]`, `conditionImmunities[]`, `languages[]`, `environment[]` | `monster_ordered_values.category/position/name`; позиция сохраняет повторы и пустые строки. |
+| `senses.passivePerception`, `senses.senses[]` | `monsters.passive_text`; элементы в `monster_ordered_values` с category `senses`, `position/name/value_number`. Флаги объекта и вложенного массива независимы. |
+| `actions[]`, `bonusActions[]`, `reactions[]` | `monster_ordered_values` с одноимённой category и `position/name/value_text/value_number/value_kind`; полные `entityId` и `weaponId` в `entity_refs` с раздельными ролями `monster.<category>.entity` и `monster.<category>.weapon`, по `ordinal`. |
+| `legendary`, `mythic` | `monsters.legendary_actions_count/legendary_description` и `mythic_actions_count/mythic_description`; списки — `monster_ordered_values` category `legendary` или `mythic`, `position/name/value_text/value_number/value_kind`. |
+| `lair.description/action/effect`, `description` | `monsters.lair_description/lair_action/lair_effect`, `description`. |
+| `armors[]`, `tags[]`, `images[]` | Броня — `monster_ordered_values` category `armors`, `position/name/auxiliary` (тип), ссылка — `entity_refs` роль `monster.armor`; теги — category `tags`, `position/name/value_text` (описание); картинки — `entity_refs` роль `monster.image`, `ordinal`. |
+| Необязательные объекты и списки монстра | Биты `monsters.presence_flags` заданы в `monsterRows.ts`: отдельные биты для `size`, `hits`, `speed`, `ability`, `savingThrows`, `skills`, четырёх категорий иммунитета/сопротивления, `senses`, `senseValues`, `languages`, `feats`, трёх действий, `legendary`, `mythic`, `lair`, `tags`, `environment`, `armors`. Бит и отсутствие строк различают отсутствие и `[]`. `images` обязателен. |
+| Предыстория `startGold/toolOwnership/language/skillName/skillDescription/personalization/description/homebrew/associatedMarkdown` | `backgrounds.starting_gold/tool_proficiency_text/language_text/feature_name/feature_description/personalization/description/homebrew/associated_markdown`. `associatedMarkdown` соответствует содержимому `associatedHtml` после преобразования в формат пакета; старый URL не является отдельным полем схемы пакета. |
+| `skills[]`, `equipments[]` | `background_grants.category` (`skill` или `equipment`), `position/name`. |
+| `personalizationTables[]` | `backgrounds.has_personalization_tables`; `background_tables.table_position/table_type/table_name/roll_formula`; `background_table_rows.row_number` сохраняет даже пустые строки, `-1` — заголовок; `background_table_cells.row_number/column_number/value` хранит ячейки. |
+| Магический предмет `type`, `rarity`, `customization`, `homebrew`, `description` | `magic_items.item_type/item_type_order`, `rarity_type/rarity_name/rarity_short`, `requires_attunement/homebrew/description`. |
+| `price.dmg/xge`, `cost.dmg/xge` | `magic_items.price_dmg/price_xge`, `cost_dmg/cost_xge`; `has_cost` отличает отсутствие объекта стоимости от объекта с NULL-полями. |
+| `detailType[]`, `images[]`, `detailCustomization[]` | `magic_items.has_detail_type/has_images/has_options`; `magic_item_detail_types.position/name/type` и ссылка с ролью `magic-item.base`; изображения — `entity_refs` роль `magic-item.image`; варианты — `magic_item_options.position/description`. `detailType.entityId = null` означает отсутствие соответствующей ссылки. |
+| Класс и подкласс `dice`, `content`, `progression` | `classes` или `subclasses`: `dice_text`, `description`, `has_progression`. Текст кости не преобразуется в число. |
+| Подкласс `parentId`, `archetypeType.name/order` | `entity_refs` роль `subclass.class`; `subclasses.archetype_type/archetype_order`. Вид сущности `entities.kind` различает класс и подкласс. |
+| `progression.columns[]` | `class_progression_columns.position/key/label/prefix/suffix`. |
+| `progression.levels[]` | `class_progression_levels.position/level/proficiency/has_features/has_values`; особенности — `class_progression_features.level_position/position/value`; значения — `class_progression_values.level_position/position/key/text_value/number_value`. Признаки различают отсутствие и пустые массив/объект; текст и число хранятся раздельно. |
+| Раса и подраса `type`, `group`, `size`, `description` | `races` или `subraces`: `creature_type/type_order/group_name/group_order/size/description`. |
+| `abilities[]`, `speed[]`, `skills[]`, `additionalSections[]` | `race_ordered_values.category/position/text1/text2/text3/number_value`: `ability` = `key/name/shortName/value`, `speed` = `name/additional/NULL/value`, `skill` = `name/description`, `section` = `title/markdown`. `races.has_sections` или `subraces.has_sections` отличает отсутствие от пустого списка. |
+| `imageId`, подраса `parentId` | `entity_refs` роли `race.image` и `subrace.race`; обратный список подрас строится по родительским ссылкам. |
+| Раздел экрана мастера, правило, состояние: `order/description/group/icon` | Соответственно `rule_groups`, `rules` или `conditions`: `sort_order/description/group_text/icon`. У состояния `code` — `conditions.code`. |
+| Раздел `parentId`, правило или состояние `groupId` | `entity_refs` роли `rule.parent` и `rule.group`; при чтении правила и состояния поддерживается также прежняя роль `rule.parent`. Текст `group_text` хранится независимо от ссылки. |
+
+Необязательные скалярные поля с NULL восстанавливаются как отсутствующие, если схема не задаёт явный `null`; пустые строки, `0` и `false` остаются значениями. Для перечисленных флагов присутствия пустые коллекции не смешиваются с отсутствующими. Порядок считывается по `position` или `ordinal`. Поля Markdown хранят исходный текст; ссылки, извлечённые из него, дополнительно индексируются в `entity_refs` и не заменяют текст. Общие поля редакций 2014/2024 используют эти же таблицы; специальные расширения применяются только к соответствующим полям, например `weapon_masteries_2024`.

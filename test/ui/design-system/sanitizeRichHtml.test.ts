@@ -11,4 +11,10 @@ describe("sanitizeRichHtml dice rollers", () => {
 		expect(sanitizeRichHtml('<dice-roller label="Атака" formula="к20 + 5">+5</dice-roller>'))
 			.toBe('<dice-roller label="Атака" formula="к20 + 5">+5</dice-roller>');
 	});
+
+	it("preserves pack links without allowing script URLs", () => {
+		const html = sanitizeRichHtml('<a href="dnd:book:spell">Заклинание</a><a href="javascript:alert(1)">bad</a>');
+		expect(html).toContain('href="dnd:book:spell"');
+		expect(html).not.toContain("javascript:");
+	});
 });

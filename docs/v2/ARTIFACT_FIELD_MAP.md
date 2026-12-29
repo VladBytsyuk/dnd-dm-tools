@@ -1,0 +1,5 @@
+# Магические предметы: SQL-проекция
+
+`artifactDataSchema` хранит исходные type.name/order, rarity.type/name/short, price.dmg/xge, customization, homebrew, description, необязательные cost и массивы detailType, images и detailCustomization. `magic_items` хранит скаляры и флаги присутствия необязательных объектов и массивов; `magic_item_detail_types` хранит позиции и самостоятельные подписи, `magic_item_options` — позиции вариантов настройки. NULL внутри price/cost сохраняется независимо от отсутствия cost. Пустые строки и false остаются значениями.
+
+Полные ID ссылок detailType и images должны записываться общим слоем в `entity_refs` с ролями `magic-item.base` и `magic-item.image`, позицией в ordinal и типами целей соответственно weapon/armor/equipment и asset. Отсутствие ссылки detailType отображается как null. Миграция, схема и проекция пока не подключены к общему каталогу; перед интеграцией необходимо перенести DDL в reference-схему, добавить ссылки и проверку зависимостей, репозиторий и UI, а также проверить полный цикл пакета.

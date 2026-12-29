@@ -18,6 +18,7 @@
 		onCopyText?: (text: string) => void;
 		onEntityLinkClick?: (link: FullArmorEntityLink) => void | Promise<void>;
 		editable?: boolean;
+		packMarkdown?: boolean;
 		theme?: "dark" | "light";
 	};
 
@@ -27,6 +28,7 @@
 		onCopyText,
 		onEntityLinkClick,
 		editable = false,
+		packMarkdown = false,
 		theme = "dark",
 	}: Props = $props();
 
@@ -142,7 +144,7 @@
 
 	<ChipsList {chips} {theme} />
 
-	{#if editable || armor.description?.html}
+	{#if editable || (!packMarkdown && armor.description?.html)}
 		<TextBlock html={armor.description?.html ?? ""} onHtmlChange={updateDescription} {accentColor} {onEntityLinkClick} {editable} {theme} />
 	{/if}
 </article>

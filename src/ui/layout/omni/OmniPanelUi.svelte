@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from "svelte";
 	import {
 		activateOrOpenAssistantPanel,
 		createAssistantWorkspaceSnapshot,
@@ -38,6 +39,7 @@
 		onMusicVolumeChange,
 		initialWorkspace,
 		search,
+		subscribeCatalog,
 		openResult,
 		mountPanel,
 		discardPanel,
@@ -49,6 +51,7 @@
 		onMusicVolumeChange: (volume: number) => Promise<void>;
 		initialWorkspace: AssistantWorkspaceState;
 		search: (query: string) => Promise<PanelSearchResult[]>;
+		subscribeCatalog?: (listener: () => void) => () => void;
 		openResult: (result: PanelSearchResult) => Promise<void>;
 		mountPanel: (key: PanelKey, element: Element) => Promise<() => void>;
 		discardPanel: (key: PanelKey) => void;
@@ -67,6 +70,7 @@
 	let dropIndicator = $state<DropIndicator | null>(null);
 	let tilesElement: HTMLElement;
 	let searchSequence = 0;
+	onMount(() => subscribeCatalog?.(() => { if (query.trim()) void updateSearch(query); }));
 
 	const panelByKey = $derived(
 		new Map(panels.map((panel) => [panel.key, panel])),
@@ -232,6 +236,7 @@
 	}
 
 	async function selectResult(result: PanelSearchResult) {
+		searchSequence++;
 		query = "";
 		results = [];
 		await openResult(result);

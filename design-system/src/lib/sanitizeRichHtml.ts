@@ -26,7 +26,7 @@ export function sanitizeRichHtml(html: string): string {
 			th: ["colspan", "rowspan", "scope"],
 			"dice-roller": ["label", "formula", "multiplier"],
 		},
-		allowedSchemes: ["http", "https", "mailto", "tel"],
+		allowedSchemes: ["http", "https", "mailto", "tel", "dnd"],
 		allowProtocolRelative: false,
 	});
 }

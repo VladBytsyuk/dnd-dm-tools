@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isDndEntityLink } from "./entityLinks";
 	import "./colors.css";
 	import BicepsFlexed from "lucide-svelte/icons/biceps-flexed";
 	import ChevronRight from "lucide-svelte/icons/chevron-right";
@@ -28,6 +29,7 @@
 		onCopyText?: (text: string) => void;
 		onEntityLinkClick?: (link: FullClassEntityLink) => void | Promise<void>;
 		onImageRequested?: (image: string) => Promise<string>;
+		packMarkdown?: boolean;
 		theme?: "dark" | "light";
 	};
 
@@ -37,6 +39,7 @@
 		onCopyText,
 		onEntityLinkClick,
 		onImageRequested,
+		packMarkdown = false,
 		theme = "dark",
 	}: Props = $props();
 
@@ -182,7 +185,7 @@
 	}
 
 	function isInternalClassPath(href: string): boolean {
-		return href.startsWith(internalClassPath);
+		return href.startsWith(internalClassPath) || isDndEntityLink(href);
 	}
 </script>
 
@@ -231,7 +234,7 @@
 
 	{#if characterClass.equipment?.html.trim()}
 		<TextBlock html={characterClass.equipment.html} expanded={true} accentColor={accentColor} {onEntityLinkClick} {theme} />
-	{:else if characterClass.associatedContent?.html.trim() && !hasStructuredContent}
+	{:else if !packMarkdown && characterClass.associatedContent?.html.trim() && !hasStructuredContent}
 		<TextBlock html={characterClass.associatedContent.html} expanded={true} accentColor={accentColor} {onEntityLinkClick} {theme} />
 	{/if}
 

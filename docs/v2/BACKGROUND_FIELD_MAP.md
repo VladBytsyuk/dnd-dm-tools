@@ -1,0 +1,5 @@
+# Предыстория: SQL-проекция
+
+`backgroundDataSchema` задаёт payload. `backgrounds` хранит `starting_gold`, `tool_proficiency_text`, `language_text`, `feature_name`, `feature_description`, `personalization`, `description`, `homebrew`, `associated_markdown`, `has_personalization_tables`. `background_grants` хранит навыки и снаряжение с категорией и позицией. `background_tables` хранит позицию, тип, имя и формулу; `background_table_rows` хранит все строки, в том числе пустые, а `background_table_cells` — позиции и значения ячеек. Строка заголовка имеет номер -1. Признак наличия таблиц различает отсутствующий массив и пустой. NULL в необязательных скалярах означает отсутствие; ноль, false и пустые строки сохраняются.
+
+`associatedMarkdown` сохраняется целиком в текстовой колонке. Старый HTML преобразуется в Markdown или структурированные разделы до упаковки; проверка сохранности значимых разделов и таблиц относится к миграции старых записей. Старый `associatedUrl` — служебный URL и не входит в пакет; миграция старых записей должна отдельно сообщать о неразрешённых ссылках.

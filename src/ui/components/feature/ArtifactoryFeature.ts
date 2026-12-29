@@ -4,7 +4,8 @@ import type { FullArtifact } from "src/domain/models/artifact/FullArtifact";
 import type { ArtifactoryFilters } from "src/domain/models/artifact/ArtifactoryFilters";
 import type { Repository } from "src/domain/repositories/Repository";
 import type DB from "src/data/database/DB";
-import { createArtifactoryRepository } from "src/data/repositories/factories";
+import { PackArtifactRepository } from "src/data/repositories/PackArtifactRepository";
+import { getContentPackService } from "../content-pack/serviceRegistry";
 import type DndStatblockPlugin from "src/main";
 import { ArtifactorySidePanel } from "../sidepanel/ArtifactorySidePanel";
 import type { BaseMdCodeBlockProcessor } from "../processor/BaseMdCodeBlockProcessor";
@@ -14,8 +15,8 @@ import type { BaseSidePanel } from "../sidepanel/BaseSidePanel";
 
 export class ArtifactoryFeature extends BaseFeature<SmallArtifact, FullArtifact, ArtifactoryFilters> {
 
-    createRepository(database: DB): Repository<SmallArtifact, FullArtifact, ArtifactoryFilters> | null {
-        return createArtifactoryRepository(database);
+    createRepository(_database: DB): Repository<SmallArtifact, FullArtifact, ArtifactoryFilters> | null {
+        return new PackArtifactRepository(() => getContentPackService(this.plugin));
     }
 
     createSidePanel(plugin: DndStatblockPlugin, repository: Repository<SmallArtifact, FullArtifact, ArtifactoryFilters>, uiEventListener: IUiEventListener): BaseSidePanel<SmallArtifact, FullArtifact, ArtifactoryFilters> | null {

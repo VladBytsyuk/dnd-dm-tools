@@ -28,16 +28,16 @@ async function setup() {
 }
 
 describe("Assistant navigation with the permanent design", () => {
-	it("keeps tracker first, hides classes and preserves character sheets", async () => {
+	it("keeps tracker first and makes classes and character sheets available", async () => {
 		const { manager, workspace, panels } = await setup();
 		const keys = manager.getPanelSummaries().map((panel) => panel.key);
 		expect(keys[0]).toBe("initiative-tracker");
-		expect(keys).not.toContain("classes");
+		expect(keys).toContain("classes");
 		expect(keys).toContain("character-sheets");
-		expect(manager.getVisibleWorkspace().tiles[0]).toEqual({ tabs: ["initiative-tracker", "bestiary", "player"], activeTab: "initiative-tracker" });
+		expect(manager.getVisibleWorkspace().tiles[0]).toEqual({ tabs: ["initiative-tracker", "bestiary", "classes", "player"], activeTab: "classes" });
 		expect(workspace.tiles[0].tabs).toContain("classes");
 		await manager.search("существо");
-		expect(panels.get("classes")!.search).not.toHaveBeenCalled();
+		expect(panels.get("classes")!.search).toHaveBeenCalled();
 		expect(panels.get("character-sheets")!.search).toHaveBeenCalled();
 		expect(await manager.resolveEntity("/classes/fighter")).toBeNull();
 	});

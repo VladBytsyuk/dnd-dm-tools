@@ -27,6 +27,7 @@
 		onEntityLinkClick?: (link: FullRaceEntityLink) => void | Promise<void>;
 		onImageRequested?: (image: string) => Promise<string>;
 		editable?: boolean;
+		packMarkdown?: boolean;
 		theme?: "dark" | "light";
 	};
 
@@ -37,6 +38,7 @@
 		onEntityLinkClick,
 		onImageRequested,
 		editable = false,
+		packMarkdown = false,
 		theme = "dark",
 	}: Props = $props();
 
@@ -141,7 +143,7 @@
 	}
 
 	function isRacePath(href: string): boolean {
-		return href.startsWith("/races/");
+		return href.startsWith("/races/") || /^[a-z0-9][a-z0-9._-]*:[a-z0-9][a-z0-9._-]*$/u.test(href);
 	}
 
 	function updateAbility(ability: FullRaceViewModel["abilities"][number], text: string) {
@@ -203,7 +205,7 @@
 		{theme}
 	/>
 
-	{#if race.skills.length > 0 || editable}
+	{#if editable || (!packMarkdown && race.skills.length > 0)}
 		<ActionsBlock
 			blocks={skillBlocks}
 			onAddBlock={addSkillBlock}
@@ -216,11 +218,11 @@
 		/>
 	{/if}
 
-	{#if hasDescription || editable}
+	{#if editable || (!packMarkdown && hasDescription)}
 		<TextBlock bind:html={race.description.html} expanded={true} {accentColor} {onEntityLinkClick} {editable} {theme} />
 	{/if}
 
-	{#each race.additionalSections ?? [] as section, index (index)}
+	{#each packMarkdown && !editable ? [] : race.additionalSections ?? [] as section, index (index)}
 		{#if section.title.trim() || section.html.trim() || editable}
 			<FilledTextBlock
 				bind:title={section.title}

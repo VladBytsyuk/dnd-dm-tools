@@ -18,6 +18,7 @@ export class BestiarySidePanel extends BaseSidePanel<SmallMonster, FullMonster, 
             { key: 'sources', label: 'Источник' },
             { key: 'types', label: 'Типы' },
             { key: 'challengeRatings', label: 'Опасность' },
+            { key: 'damageImmunities', label: 'Иммунитет к урону' },
         ];
 
         return mount(BaseSidePanelUi, {
@@ -25,7 +26,7 @@ export class BestiarySidePanel extends BaseSidePanel<SmallMonster, FullMonster, 
             props: {
                 panelKey: this.getKey(),
                 initialFullItem: this.fullItem,
-                initialFilters: emptyFilters<BestiaryFilters>(['types', 'challengeRatings', 'sources']),
+                initialFilters: emptyFilters<BestiaryFilters>(['types', 'challengeRatings', 'sources', 'damageImmunities']),
                 repository: this.repository,
                 uiEventListener: this.uiEventListener,
                 filterConfig,

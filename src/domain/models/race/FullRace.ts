@@ -6,6 +6,8 @@ import type { Tag } from '../common/Tag';
 
 
 export interface FullRace extends SmallRace {
+    parentId?: string;
+    imageId?: string;
     description: string;
     size: string;
     speed: Speed[];

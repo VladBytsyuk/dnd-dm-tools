@@ -97,7 +97,7 @@
         void updateGroups();
         const unsubscribe = repository.subscribeExternalChanges?.((url: string) => {
             void updateGroups();
-            if (!currentItem || !itemTreeContains(currentItem, url)) return;
+            if (!currentItem || (url && !itemTreeContains(currentItem, url))) return;
             pendingExternalUrl = currentItem.url;
             if (!detailEditing && !detailSaving) void refreshCurrentExternalItem();
         });
@@ -154,10 +154,11 @@
     }
 
     function onAddClick() {
-        if (!emptyFullItem) return;
-        currentItem = emptyFullItem;
-        itemsStack.push(emptyFullItem);
-        if (panelKey !== "classes") requestToolbarAction("edit");
+        const newItem = createEmptyFullItem();
+        if (!newItem) return;
+        currentItem = newItem;
+        itemsStack.push(newItem);
+        if (panelKey !== "classes" || newItem.origin === "pack") requestToolbarAction("edit");
     }
 
     function onRedesignedEditorStateChange(state: { editing: boolean; saving: boolean }) {
@@ -235,15 +236,16 @@
     }
 
     async function deleteCurrentManualItem() {
-        if (currentItem?.origin !== "manual") return;
+        if (currentItem?.origin !== "manual" && currentItem?.origin !== "pack") return;
         await onItemDelete(currentItem.url);
     }
 
     async function onItemSave(item: any, context: any) {
         const result = await repository.putItem(item, context);
         if (result.ok) {
-            currentItem = item;
-            itemsStack = itemsStack.map((entry) => entry.url === context.originalUrl ? item : entry);
+            const saved = item.origin === "pack" ? await repository.getFullItemByUrl(item.url) ?? item : item;
+            currentItem = saved;
+            itemsStack = itemsStack.map((entry) => entry.url === (context.originalUrl ?? "") ? saved : entry);
             await updateGroups();
         }
         return result;
@@ -476,13 +478,13 @@
             onclearclick={undefined}
             onfiltersclick={currentItem ? undefined : onSearchBarFiltersClick}
             onaddclick={!currentItem && emptyFullItem ? onAddClick : undefined}
-            oneditclick={currentItem && panelKey !== "classes" && !detailEditing ? () => requestToolbarAction("edit") : undefined}
+            oneditclick={currentItem && (panelKey !== "classes" || currentItem.origin === "pack") && !detailEditing ? () => requestToolbarAction("edit") : undefined}
             oncopyclick={currentItem ? () => requestToolbarAction("copy") : undefined}
             onfavoriteclick={repository.favorites && currentItem?.url && !detailEditing && !detailSaving ? toggleFavorite : undefined}
             isfavorite={Boolean(currentItem?.url && favoriteUrls.has(currentItem.url))}
             {favoriteBusy}
             onpasteclick={currentItem && detailEditing ? () => requestToolbarAction("paste") : undefined}
-            ondeleteclick={!detailEditing && currentItem?.origin === "manual" ? deleteCurrentManualItem : undefined}
+            ondeleteclick={!detailEditing && (currentItem?.origin === "manual" || currentItem?.origin === "pack") ? deleteCurrentManualItem : undefined}
             onsaveclick={currentItem && detailEditing ? () => requestToolbarAction("save") : undefined}
             oncancelclick={currentItem && detailEditing ? () => requestToolbarAction("cancel") : undefined}
             actionBusy={detailSaving}

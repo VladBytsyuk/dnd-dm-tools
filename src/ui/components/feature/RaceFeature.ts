@@ -4,7 +4,8 @@ import type { FullRace } from "src/domain/models/race/FullRace";
 import type { RaceFilters } from "src/domain/models/race/RaceFilters";
 import type DB from "src/data/database/DB";
 import type { Repository } from "src/domain/repositories/Repository";
-import { createRacesRepository } from "src/data/repositories/factories";
+import { PackRaceRepository } from "src/data/repositories/PackRaceRepository";
+import { getContentPackService } from "../content-pack/serviceRegistry";
 import type DndStatblockPlugin from "src/main";
 import { RaceSidePanel } from "../sidepanel/RaceSidePanel";
 import type { BaseMdCodeBlockProcessor } from "../processor/BaseMdCodeBlockProcessor";
@@ -14,8 +15,8 @@ import type { BaseSidePanel } from "../sidepanel/BaseSidePanel";
 
 export class RaceFeature extends BaseFeature<SmallRace, FullRace, RaceFilters> {
 
-    createRepository(database: DB): Repository<SmallRace, FullRace, RaceFilters> {
-        return createRacesRepository(database);
+    createRepository(_database: DB): Repository<SmallRace, FullRace, RaceFilters> {
+        return new PackRaceRepository(() => getContentPackService(this.plugin));
     }
 
     createSidePanel(plugin: DndStatblockPlugin, repository: Repository<SmallRace, FullRace, RaceFilters>, uiEventListener: IUiEventListener): BaseSidePanel<SmallRace, FullRace, RaceFilters> {

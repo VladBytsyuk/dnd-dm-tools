@@ -77,6 +77,20 @@ function rows(db: Database, sql: string, values: SqlValue[] = []): SqlValue[][] 
     return db.exec(sql, values)[0]?.values ?? [];
 }
 
+function rejectRuleCycles(db: Database): void {
+    const cycle = rows(db, `WITH RECURSIVE walk(start_pack, start_local, pack_id, local_id) AS (
+        SELECT r.from_pack_id, r.from_local_id, r.to_pack_id, r.to_local_id
+        FROM entity_refs r JOIN entities e ON e.pack_id = r.from_pack_id AND e.local_id = r.from_local_id
+        WHERE r.role = 'rule.parent' AND e.kind = 'rule-group'
+        UNION
+        SELECT w.start_pack, w.start_local, r.to_pack_id, r.to_local_id
+        FROM walk w JOIN entity_refs r ON r.from_pack_id = w.pack_id AND r.from_local_id = w.local_id
+        JOIN entities e ON e.pack_id = r.from_pack_id AND e.local_id = r.from_local_id
+        WHERE r.role = 'rule.parent' AND e.kind = 'rule-group'
+    ) SELECT start_pack, start_local FROM walk WHERE start_pack = pack_id AND start_local = local_id LIMIT 1`)[0];
+    if (cycle) throw new Error(`Cyclic rule hierarchy: ${cycle[0]}:${cycle[1]}`);
+}
+
 function splitId(id: string): [string, string] {
     entityIdSchema.parse(id);
     const separator = id.indexOf(":");
@@ -222,6 +236,9 @@ export class ContentPackService {
         return this.track(() => this.setCatalogOperation(ruleset, packId, enabled));
     }
     remove(id: string, expectedRevision?: string): Promise<void> { return this.track(() => this.removeOperation(id, expectedRevision)); }
+    removeVisible(id: string, expectedRevision: string): Promise<void> {
+        return this.track(() => this.removeOperation(id, expectedRevision, true));
+    }
     undoDelete(id: string): Promise<void> { return this.track(() => this.undoDeleteOperation(id)); }
     inspectPack(bytes: Uint8Array): Promise<PackManifest> { return this.track(() => this.inspectPackOperation(bytes)); }
     unpublishedTargetsInSnapshot(packId: string, bytes: Uint8Array): Promise<IncomingUse[]> {
@@ -234,6 +251,25 @@ export class ContentPackService {
     }
     edit(input: PackEntity, expectedRevision?: string, bytes?: Uint8Array): Promise<void> {
         return this.track(() => this.editOperation(input, expectedRevision, bytes));
+    }
+    editVisible(input: PackEntity, expectedRevision: string): Promise<void> {
+        return this.track(() => this.editOperation(input, expectedRevision, undefined, false, true));
+    }
+    createVisible(input: PackEntity): Promise<void> {
+        return this.track(() => this.editOperation(input, undefined, undefined, true, true));
+    }
+    setFavorite(id: string, favorite: boolean): Promise<void> {
+        return this.track(async () => {
+            const ids = splitId(id);
+            await this.database.write(db => {
+                if (favorite) {
+                    if (!rows(db, "SELECT 1 FROM catalog_entities WHERE pack_id = ? AND local_id = ?", ids).length) {
+                        throw new Error("Карточка недоступна в текущем каталоге.");
+                    }
+                    db.run("INSERT OR IGNORE INTO favorites (pack_id, local_id, added_at) VALUES (?, ?, ?)", [...ids, Date.now()]);
+                } else db.run("DELETE FROM favorites WHERE pack_id = ? AND local_id = ?", ids);
+            });
+        });
     }
     save(packId: string, operationId: string): Promise<{ version: number; path: string }> {
         return this.track(() => this.saveOperation(packId, operationId));
@@ -343,6 +379,7 @@ export class ContentPackService {
             db.run("DELETE FROM entity_changes WHERE pack_id = ?", [packId]);
             db.run("DELETE FROM draft_assets WHERE pack_id = ?", [packId]);
             for (const entity of entities) writeEntity(db, entity, randomUUID());
+            rejectRuleCycles(db);
             db.run("UPDATE packs SET draft_generation = draft_generation + 1 WHERE pack_id = ?", [packId]);
         });
     }
@@ -391,6 +428,22 @@ export class ContentPackService {
     get(id: string): { entity: PackEntity; revision: string } | undefined {
         const resolved = this.resolve(id);
         if (resolved.status === "available") return { entity: resolved.entity, revision: resolved.revision };
+    }
+
+    getVisible(id: string): { entity: PackEntity; revision: string } | undefined {
+        const ids = splitId(id);
+        return this.database.read(db => {
+            const revision = rows(db, "SELECT revision FROM catalog_entities WHERE pack_id = ? AND local_id = ?", ids)[0]?.[0];
+            if (revision === undefined) return;
+            const entity = readEntity(db, id);
+            return entity ? { entity, revision: String(revision) } : undefined;
+        });
+    }
+
+    favoriteIds(kind: PackEntity["kind"]): string[] {
+        return this.database.read(db => rows(db, `SELECT e.entity_id FROM catalog_entities e
+            JOIN favorites f USING (pack_id, local_id) WHERE e.kind = ? ORDER BY f.added_at, e.entity_id`, [kind])
+            .map(([id]) => String(id)));
     }
 
     resolve(id: string): EntityLookup {
@@ -450,6 +503,7 @@ export class ContentPackService {
             const { entities } = await inputReader.readEntities();
             const diagnostics = this.database.read(db => {
                 if (installedPack(db, packId)?.digest === digest) {
+                    rejectRuleCycles(db);
                     return validateReferences(manifest, entities, resolveReference(db));
                 }
             });
@@ -491,13 +545,14 @@ export class ContentPackService {
                     VALUES (?, ?, ?, ?, ?, ?)`, [packId, manifest.ruleset, version, JSON.stringify(manifest), path, digest]);
             }
             for (const entity of entities) writeEntity(db, entity, randomUUID());
+            rejectRuleCycles(db);
             return { diagnostics: resolved, installed: true };
         });
         if (!imported.installed) await this.storage.remove(path).catch(() => {});
         return { manifest, diagnostics: imported.diagnostics };
     }
 
-    private async editOperation(input: PackEntity, expectedRevision?: string, bytes?: Uint8Array): Promise<void> {
+    private async editOperation(input: PackEntity, expectedRevision?: string, bytes?: Uint8Array, mustCreate = false, visibleOnly = false): Promise<void> {
         const entity = packEntitySchema.parse(input);
         const ids = splitId(entity.entityId);
         for (const reference of referencesOf(entity)) entityIdSchema.parse(reference.targetId);
@@ -512,7 +567,12 @@ export class ContentPackService {
         }
         await this.database.write(db => {
             if (!installedPack(db, ids[0])) throw new Error("Пакет не установлен.");
+            if (visibleOnly && !rows(db, `SELECT 1 FROM packs p JOIN catalog_settings s ON s.id = 1
+                WHERE p.pack_id = ? AND p.enabled = 1 AND p.ruleset = s.active_ruleset`, [ids[0]]).length) {
+                throw new Error("Пакет отключён или относится к другой редакции.");
+            }
             const state = entityState(db, ids);
+            if (mustCreate && state) throw new Error("Этот ID уже занят в пакете.");
             checkRevision(state, expectedRevision);
             if (state?.[1] === "delete") throw new Error("Сначала отмените удаление сущности.");
             if (state && state[4] !== entity.kind) throw new Error("Тип сущности с этим ID уже задан.");
@@ -523,6 +583,7 @@ export class ContentPackService {
                 }
             }
             writeEntity(db, entity, randomUUID());
+            if (entity.kind === "rule-group") rejectRuleCycles(db);
             if (file) db.run(`INSERT INTO draft_assets (pack_id, local_id, blob_path, byte_length, sha256) VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT (pack_id, local_id) DO UPDATE SET
                 blob_path = excluded.blob_path, byte_length = excluded.byte_length, sha256 = excluded.sha256`, [...ids, file.path, file.length, file.digest]);
@@ -530,10 +591,13 @@ export class ContentPackService {
         });
     }
 
-    private async removeOperation(id: string, expectedRevision?: string): Promise<void> {
+    private async removeOperation(id: string, expectedRevision?: string, visibleOnly = false): Promise<void> {
         const ids = splitId(id);
         await this.database.write(db => {
             const state = entityState(db, ids);
+            if (visibleOnly && !rows(db, "SELECT 1 FROM catalog_entities WHERE pack_id = ? AND local_id = ?", ids).length) {
+                throw new Error("Карточка недоступна в текущем каталоге.");
+            }
             if (!state || state[1] === "delete") throw new Error("Сущность недоступна.");
             checkRevision(state, expectedRevision);
             rejectUses(blockers(db, ...ids));
@@ -593,6 +657,7 @@ export class ContentPackService {
         const prepared = this.database.read(db => {
             const installed = installedPack(db, packId);
             if (!installed) throw new Error("Пакет не установлен.");
+            rejectRuleCycles(db);
             rejectUses(blockers(db, packId));
             if (installed.version && !rows(db, "SELECT 1 FROM entity_changes WHERE pack_id = ? LIMIT 1", [packId]).length) {
                 return { installed };

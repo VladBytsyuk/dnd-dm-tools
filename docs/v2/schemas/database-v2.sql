@@ -120,8 +120,8 @@ CREATE TABLE weapons (
     pack_id TEXT NOT NULL,
     local_id TEXT NOT NULL,
     kind TEXT GENERATED ALWAYS AS ('weapon') STORED,
-    weapon_type TEXT, damage_dice TEXT, damage_bonus INTEGER, damage_type TEXT, range_normal INTEGER, range_long INTEGER,
-    weight_lb REAL, price_cp INTEGER, price_text TEXT, description TEXT, special TEXT,
+    weapon_type TEXT, weapon_type_order INTEGER, damage_dice TEXT, damage_bonus INTEGER, damage_type TEXT, range_normal INTEGER, range_long INTEGER,
+    weight_lb REAL, price_cp INTEGER, price_text TEXT, description TEXT, special TEXT, homebrew INTEGER CHECK (homebrew IN (0,1)),
     PRIMARY KEY (pack_id, local_id),
     FOREIGN KEY (pack_id, local_id, kind)
         REFERENCES entities (pack_id, local_id, kind) ON DELETE CASCADE
@@ -131,7 +131,7 @@ CREATE TABLE armor (
     pack_id TEXT NOT NULL,
     local_id TEXT NOT NULL,
     kind TEXT GENERATED ALWAYS AS ('armor') STORED,
-    armor_type TEXT, base_ac INTEGER, dexterity_bonus_max INTEGER, strength_requirement INTEGER,
+    armor_type TEXT, armor_type_order INTEGER, base_ac INTEGER, dexterity_bonus_max INTEGER, strength_requirement INTEGER,
     stealth_disadvantage INTEGER CHECK (stealth_disadvantage IN (0,1)), weight_lb REAL, price_cp INTEGER, price_text TEXT, ac_text TEXT, donning_time TEXT, description TEXT,
     PRIMARY KEY (pack_id, local_id),
     FOREIGN KEY (pack_id, local_id, kind)
@@ -142,7 +142,7 @@ CREATE TABLE equipment (
     pack_id TEXT NOT NULL,
     local_id TEXT NOT NULL,
     kind TEXT GENERATED ALWAYS AS ('equipment') STORED,
-    weight_lb REAL, price_cp INTEGER, price_text TEXT, description TEXT,
+    weight_lb REAL, price_cp INTEGER, price_text TEXT, description TEXT, homebrew INTEGER CHECK (homebrew IN (0,1)),
     PRIMARY KEY (pack_id, local_id),
     FOREIGN KEY (pack_id, local_id, kind)
         REFERENCES entities (pack_id, local_id, kind) ON DELETE CASCADE
@@ -174,7 +174,7 @@ CREATE TABLE feats (
     pack_id TEXT NOT NULL,
     local_id TEXT NOT NULL,
     kind TEXT GENERATED ALWAYS AS ('feat') STORED,
-    prerequisite_text TEXT, description TEXT,
+    prerequisite_text TEXT, description TEXT, homebrew INTEGER CHECK (homebrew IN (0,1)),
     PRIMARY KEY (pack_id, local_id),
     FOREIGN KEY (pack_id, local_id, kind)
         REFERENCES entities (pack_id, local_id, kind) ON DELETE CASCADE
@@ -224,7 +224,7 @@ CREATE TABLE rule_groups (
     pack_id TEXT NOT NULL,
     local_id TEXT NOT NULL,
     kind TEXT GENERATED ALWAYS AS ('rule-group') STORED,
-    sort_order INTEGER NOT NULL, description TEXT,
+    sort_order REAL NOT NULL, description TEXT, group_text TEXT, icon TEXT,
     PRIMARY KEY (pack_id, local_id),
     FOREIGN KEY (pack_id, local_id, kind)
         REFERENCES entities (pack_id, local_id, kind) ON DELETE CASCADE
@@ -234,7 +234,7 @@ CREATE TABLE rules (
     pack_id TEXT NOT NULL,
     local_id TEXT NOT NULL,
     kind TEXT GENERATED ALWAYS AS ('rule') STORED,
-    sort_order INTEGER, icon TEXT, description TEXT,
+    sort_order REAL, icon TEXT, description TEXT, group_text TEXT,
     PRIMARY KEY (pack_id, local_id),
     FOREIGN KEY (pack_id, local_id, kind)
         REFERENCES entities (pack_id, local_id, kind) ON DELETE CASCADE
@@ -244,7 +244,7 @@ CREATE TABLE conditions (
     pack_id TEXT NOT NULL,
     local_id TEXT NOT NULL,
     kind TEXT GENERATED ALWAYS AS ('condition') STORED,
-    sort_order INTEGER, code TEXT, description TEXT,
+    sort_order REAL, code TEXT, description TEXT, group_text TEXT, icon TEXT,
     PRIMARY KEY (pack_id, local_id),
     FOREIGN KEY (pack_id, local_id, kind)
         REFERENCES entities (pack_id, local_id, kind) ON DELETE CASCADE
@@ -375,7 +375,7 @@ CREATE TABLE monster_actions (
 CREATE TABLE weapon_properties (
     pack_id TEXT NOT NULL,
     local_id TEXT NOT NULL,
-    position INTEGER NOT NULL, name TEXT NOT NULL, description TEXT,
+    position INTEGER NOT NULL, name TEXT NOT NULL, description TEXT, distance TEXT,
     PRIMARY KEY (pack_id, local_id, position),
     FOREIGN KEY (pack_id, local_id) REFERENCES weapons (pack_id, local_id) ON DELETE CASCADE
 );
@@ -383,8 +383,8 @@ CREATE TABLE weapon_properties (
 CREATE TABLE equipment_categories (
     pack_id TEXT NOT NULL,
     local_id TEXT NOT NULL,
-    category TEXT NOT NULL,
-    PRIMARY KEY (pack_id, local_id, category),
+    position INTEGER NOT NULL, category TEXT NOT NULL,
+    PRIMARY KEY (pack_id, local_id, position),
     FOREIGN KEY (pack_id, local_id) REFERENCES equipment (pack_id, local_id) ON DELETE CASCADE
 );
 
@@ -705,6 +705,87 @@ CREATE TABLE mcp_operations (
     data TEXT NOT NULL CHECK (json_valid(data))
 );
 
-PRAGMA user_version = 1;
+-- catalog-v2-extensions-begin
+ALTER TABLE magic_items ADD COLUMN item_type_order REAL;
+ALTER TABLE magic_items ADD COLUMN rarity_type TEXT;
+ALTER TABLE magic_items ADD COLUMN rarity_name TEXT;
+ALTER TABLE magic_items ADD COLUMN rarity_short TEXT;
+ALTER TABLE magic_items ADD COLUMN homebrew INTEGER CHECK(homebrew IN (0,1));
+ALTER TABLE magic_items ADD COLUMN price_dmg TEXT;
+ALTER TABLE magic_items ADD COLUMN price_xge TEXT;
+ALTER TABLE magic_items ADD COLUMN has_cost INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE magic_items ADD COLUMN has_detail_type INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE magic_items ADD COLUMN has_images INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE magic_items ADD COLUMN has_options INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE magic_item_detail_types (pack_id TEXT NOT NULL,local_id TEXT NOT NULL,position INTEGER NOT NULL,name TEXT NOT NULL,type TEXT NOT NULL,PRIMARY KEY(pack_id,local_id,position),FOREIGN KEY(pack_id,local_id) REFERENCES magic_items(pack_id,local_id) ON DELETE CASCADE);
+ALTER TABLE races ADD COLUMN type_order REAL;
+ALTER TABLE races ADD COLUMN group_name TEXT;
+ALTER TABLE races ADD COLUMN group_order REAL;
+ALTER TABLE races ADD COLUMN has_sections INTEGER NOT NULL DEFAULT 0 CHECK (has_sections IN (0,1));
+ALTER TABLE subraces ADD COLUMN type_order REAL;
+ALTER TABLE subraces ADD COLUMN group_name TEXT;
+ALTER TABLE subraces ADD COLUMN group_order REAL;
+ALTER TABLE subraces ADD COLUMN has_sections INTEGER NOT NULL DEFAULT 0 CHECK (has_sections IN (0,1));
+CREATE TABLE race_ordered_values (pack_id TEXT NOT NULL,local_id TEXT NOT NULL,category TEXT NOT NULL,position INTEGER NOT NULL,text1 TEXT,text2 TEXT,text3 TEXT,number_value REAL,PRIMARY KEY(pack_id,local_id,category,position),FOREIGN KEY(pack_id,local_id) REFERENCES entities(pack_id,local_id) ON DELETE CASCADE);
+
+ALTER TABLE monsters ADD COLUMN type_order INTEGER;
+ALTER TABLE monsters ADD COLUMN type_is_object INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE monsters ADD COLUMN challenge_text TEXT;
+ALTER TABLE monsters ADD COLUMN size_ru TEXT;
+ALTER TABLE monsters ADD COLUMN size_en TEXT;
+ALTER TABLE monsters ADD COLUMN size_cell TEXT;
+ALTER TABLE monsters ADD COLUMN proficiency_text TEXT;
+ALTER TABLE monsters ADD COLUMN passive_text TEXT;
+ALTER TABLE monsters ADD COLUMN hit_formula TEXT;
+ALTER TABLE monsters ADD COLUMN hit_sign TEXT;
+ALTER TABLE monsters ADD COLUMN hit_bonus REAL;
+ALTER TABLE monsters ADD COLUMN hit_text TEXT;
+ALTER TABLE monsters ADD COLUMN mythic_actions_count REAL;
+ALTER TABLE monsters ADD COLUMN lair_action TEXT;
+ALTER TABLE monsters ADD COLUMN lair_effect TEXT;
+ALTER TABLE monsters ADD COLUMN presence_flags INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE monster_ordered_values (
+    pack_id TEXT NOT NULL, local_id TEXT NOT NULL, category TEXT NOT NULL, position INTEGER NOT NULL,
+    name TEXT, value_text TEXT, value_number REAL, value_kind TEXT CHECK (value_kind IN ('text','number')),
+    auxiliary TEXT, extra TEXT, PRIMARY KEY (pack_id, local_id, category, position),
+    FOREIGN KEY (pack_id, local_id) REFERENCES monsters (pack_id, local_id) ON DELETE CASCADE
+);
+CREATE INDEX monster_ordered_values_search ON monster_ordered_values (category, name, pack_id, local_id);
+ALTER TABLE backgrounds ADD COLUMN homebrew INTEGER CHECK (homebrew IN (0,1));
+ALTER TABLE backgrounds ADD COLUMN associated_markdown TEXT;
+ALTER TABLE backgrounds ADD COLUMN has_personalization_tables INTEGER NOT NULL DEFAULT 0 CHECK (has_personalization_tables IN (0,1));
+ALTER TABLE background_tables ADD COLUMN table_type TEXT NOT NULL DEFAULT '';
+CREATE TABLE background_table_rows (
+    pack_id TEXT NOT NULL, local_id TEXT NOT NULL, table_position INTEGER NOT NULL, row_number INTEGER NOT NULL,
+    PRIMARY KEY (pack_id, local_id, table_position, row_number),
+    FOREIGN KEY (pack_id, local_id, table_position) REFERENCES background_tables (pack_id, local_id, table_position) ON DELETE CASCADE
+);
+ALTER TABLE classes ADD COLUMN dice_text TEXT;
+ALTER TABLE classes ADD COLUMN has_progression INTEGER NOT NULL DEFAULT 0 CHECK (has_progression IN (0,1));
+ALTER TABLE subclasses ADD COLUMN dice_text TEXT;
+ALTER TABLE subclasses ADD COLUMN has_progression INTEGER NOT NULL DEFAULT 0 CHECK (has_progression IN (0,1));
+CREATE TABLE class_progression_columns (
+    pack_id TEXT NOT NULL, local_id TEXT NOT NULL, position INTEGER NOT NULL, key TEXT NOT NULL, label TEXT NOT NULL, prefix TEXT, suffix TEXT,
+    PRIMARY KEY (pack_id, local_id, position), FOREIGN KEY (pack_id, local_id) REFERENCES entities (pack_id, local_id) ON DELETE CASCADE
+);
+CREATE TABLE class_progression_levels (
+    pack_id TEXT NOT NULL, local_id TEXT NOT NULL, position INTEGER NOT NULL, level REAL NOT NULL, proficiency REAL NOT NULL,
+    has_features INTEGER NOT NULL, has_values INTEGER NOT NULL, PRIMARY KEY (pack_id, local_id, position),
+    FOREIGN KEY (pack_id, local_id) REFERENCES entities (pack_id, local_id) ON DELETE CASCADE
+);
+CREATE TABLE class_progression_features (
+    pack_id TEXT NOT NULL, local_id TEXT NOT NULL, level_position INTEGER NOT NULL, position INTEGER NOT NULL, value TEXT NOT NULL,
+    PRIMARY KEY (pack_id, local_id, level_position, position),
+    FOREIGN KEY (pack_id, local_id, level_position) REFERENCES class_progression_levels (pack_id, local_id, position) ON DELETE CASCADE
+);
+CREATE TABLE class_progression_values (
+    pack_id TEXT NOT NULL, local_id TEXT NOT NULL, level_position INTEGER NOT NULL, position INTEGER NOT NULL, key TEXT NOT NULL,
+    text_value TEXT, number_value REAL, PRIMARY KEY (pack_id, local_id, level_position, position),
+    CHECK ((text_value IS NULL) <> (number_value IS NULL)),
+    FOREIGN KEY (pack_id, local_id, level_position) REFERENCES class_progression_levels (pack_id, local_id, position) ON DELETE CASCADE
+);
+-- catalog-v2-extensions-end
+
+PRAGMA user_version = 2;
 
 COMMIT;

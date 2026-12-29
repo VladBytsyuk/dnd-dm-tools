@@ -42,6 +42,17 @@ function dispatchClick(link: HTMLAnchorElement): Event {
 }
 
 describe("note_link_processor", () => {
+	it("opens full pack IDs from rendered notes and recognises them in the editor", () => {
+		const listener = createMockHtmlLinkListener();
+		listener.onPackEntityClick = vi.fn(async () => {});
+		const root = document.createElement("p");
+		root.innerHTML = '<a href="dnd:library:spark">Spark</a>';
+		const { ctx } = createContext();
+		processNoteLinks(root, ctx, listener);
+		dispatchClick(root.querySelector("a")!);
+		expect(listener.onPackEntityClick).toHaveBeenCalledWith("library:spark");
+		expect(findDndNoteLinkUrlAtPosition("[Spark](dnd:library:spark)", 12)).toBe("library:spark");
+	});
 	it("registers markdown and global capture handlers", () => {
 		const plugin = new Plugin(new App()) as any;
 		const listener = createMockHtmlLinkListener();

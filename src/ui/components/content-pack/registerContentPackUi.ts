@@ -5,13 +5,9 @@ import { V2Database } from "../../../data/content-pack/database";
 import { ContentPackService } from "../../../data/content-pack/service";
 import { createPackStorage } from "../../../data/content-pack/storage";
 import { ContentPackModal } from "./ContentPackModal";
+import { registerContentPackService, unregisterContentPackService } from "./serviceRegistry";
 
-const services = new WeakMap<Plugin, () => Promise<ContentPackService>>();
-
-export function getContentPackService(plugin: Plugin): Promise<ContentPackService> {
-    const getService = services.get(plugin);
-    return getService ? getService() : Promise.reject(new Error("Сервис пакетов ещё не готов."));
-}
+export { getContentPackService } from "./serviceRegistry";
 
 export function registerContentPackUi(plugin: Plugin): () => void {
     let ready: Promise<{ database: V2Database; service: ContentPackService }> | undefined;
@@ -33,7 +29,7 @@ export function registerContentPackUi(plugin: Plugin): () => void {
         ready ??= initialize().catch(error => { ready = undefined; throw error; });
         return ready.then(({ service }) => service);
     }
-    services.set(plugin, getService);
+    registerContentPackService(plugin, getService);
 
     plugin.addCommand({
         id: "open-pack-catalog",
@@ -52,7 +48,7 @@ export function registerContentPackUi(plugin: Plugin): () => void {
 
     return () => {
         closed = true;
-        services.delete(plugin);
+        unregisterContentPackService(plugin);
         modal?.close();
         void ready?.then(async ({ database, service }) => {
             await service.close();

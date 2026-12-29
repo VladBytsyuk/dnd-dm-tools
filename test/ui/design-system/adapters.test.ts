@@ -8,6 +8,60 @@ const panelKeys: PanelKey[] = [
 ];
 
 describe("design system adapters", () => {
+	it("retains neighboring monster types, save codes, empty immunities and HP metadata", () => {
+		const original = { name: { rus: "Монстр", eng: "" }, url: "book:m", origin: "pack", type: "", challengeRating: "0", images: [],
+			hits: { average: 8, formula: "2к8", sign: "+", bonus: 3, text: "особое" },
+			skills: [{ name: "А", value: 1 }, { name: "Б", value: "2" }],
+			savingThrows: [{ name: "Сила", shortName: "сил", value: 1 }, { name: "Ловкость", shortName: "лов", value: 2 }],
+			damageImmunities: ["яд", "", "огонь"] };
+		const view = toFullViewModel("bestiary", original) as any;
+		view.skills = "А 1, Б 3"; view.savingThrows = "Сила 1, Ловкость 4";
+		view.damageImmunities = "яд, , холод"; view.hitPointsFormula = "2к8+4";
+		const result = applyFullViewModel("bestiary", original, view);
+		expect(result.skills).toEqual([{ name: "А", value: 1 }, { name: "Б", value: "3" }]);
+		expect(result.savingThrows).toEqual([{ name: "Сила", shortName: "сил", value: 1 }, { name: "Ловкость", shortName: "лов", value: 4 }]);
+		expect(result.damageImmunities).toEqual(["яд", "", "холод"]);
+		expect(result.hits).toEqual({ average: 8, formula: "2к8", sign: "+", bonus: 4, text: "особое" });
+	});
+	it("keeps weapon-only action links and numeric values when another action changes", () => {
+		const original = { name: { rus: "Монстр", eng: "" }, url: "book:monster", origin: "pack", type: "", challengeRating: "0", images: [], actions: [
+			{ name: "Удар", value: 0, weaponUrl: "book:sword" }, { name: "Другой", value: "текст" },
+		] };
+		const view = toFullViewModel("bestiary", original) as any;
+		view.actions.items[1].html = "новый текст";
+		const result = applyFullViewModel("bestiary", original, view);
+		expect(result.actions[0]).toEqual(original.actions[0]);
+		expect(result.actions[1].value).toBe("новый текст");
+	});
+	it("preserves unedited pack monster values hidden or normalized by the card", () => {
+		const original = {
+			name: { rus: "Монстр", eng: "Monster" }, url: "book:monster", origin: "pack", type: { name: "тип", order: 0 }, challengeRating: "1/4",
+			source: { name: "", shortName: "", group: { name: "", shortName: "" } }, images: [],
+			hits: { average: 0, formula: "1к8", sign: "+", bonus: 0, text: "исходный текст" },
+			savingThrows: [{ name: "Сила", shortName: "сил", value: 0 }], skills: [{ name: "Навык", value: 0 }],
+			damageImmunities: ["яд", "", "яд"], conditionImmunities: [], senses: { passivePerception: "0", senses: [] },
+			actions: [{ name: "Удар", value: 0, entityUrl: "book:spell", weaponUrl: "book:weapon" }], legendary: { list: [], count: 0, description: "" },
+		};
+		const view = toFullViewModel("bestiary", original) as any;
+		view.hitPoints = "3";
+		const edited = applyFullViewModel("bestiary", original, view);
+		expect(edited.hits).toEqual({ ...original.hits, average: 3 });
+		for (const key of ["savingThrows", "skills", "damageImmunities", "conditionImmunities", "senses", "actions", "legendary"] as const) expect(edited[key]).toEqual(original[key]);
+		expect(edited.speed).toBeUndefined();
+		expect(edited.ability).toBeUndefined();
+		expect(edited.mythic).toBeUndefined();
+	});
+	it("preserves empty class content and applies the full parent ID and archetype fields", () => {
+		const item = { name: { rus: "Подкласс", eng: "" }, url: "book:sub", origin: "pack", dice: "к8", isArchetype: true,
+			parentClassUrl: "book:base", archetypeType: { name: "", order: 0 }, associatedHtml: "",
+			source: { name: "Книга", shortName: "BK", group: { name: "", shortName: "" } } };
+		const view = toFullViewModel("classes", item) as import("@dnd-dm-tools/design-system").FullClassViewModel;
+		expect(view.associatedContent).toEqual({ html: "" });
+		view.parentClassUrl = "other:base";
+		view.dice = "к10";
+		const updated = applyFullViewModel("classes", item, view);
+		expect(updated).toMatchObject({ parentClassUrl: "other:base", dice: "к10", archetypeType: { name: "", order: 0 }, associatedHtml: "" });
+	});
 	it.each(["spellbook", "bestiary", "arsenal", "armory", "equipment", "artifactory", "backgrounds", "feats", "races"] as PanelKey[])("opens cached paragraph descriptions for %s", (kind) => {
 		const item = { ...createEmptyDomainItem(kind), description: ["Первый абзац.", "Второй абзац."], upper: ["Усиление."] };
 		const view = toFullViewModel(kind, item);
@@ -359,4 +413,21 @@ describe("design system adapters", () => {
 		expect((legacy as any).components).toEqual({ verbal: true, somatic: false, material: "перо" });
 		expect((api as any).components).toEqual({ verbal: true, somatic: true, material: "соль" });
 	});
+});
+
+it("retains optional race sections and full ability values through the editor projection", () => {
+    const race = { name: { rus: "", eng: "Race" }, url: "book:race", origin: "pack", source: {name:"",shortName:"",group:{name:"",shortName:""}}, type:{name:""}, abilities:[{key:"A",name:"",shortName:"",value:0}], size:"",speed:[{name:"",value:0}],skills:[{name:"",description:""}],description:"" };
+    const view = toFullViewModel("races", race) as any;
+    expect(view.additionalSections).toBeUndefined();
+    let saved = applyFullViewModel("races", race, view);
+    expect(saved.abilities).toEqual(race.abilities);
+    expect(saved.speed).toEqual(race.speed);
+    expect(saved.skills).toEqual(race.skills);
+    expect(saved.additionalSections).toBeUndefined();
+    view.additionalSections = [];
+    saved = applyFullViewModel("races", race, view);
+    expect(saved.additionalSections).toEqual([]);
+    view.additionalSections.push({title:"",html:""});
+    saved = applyFullViewModel("races", race, view);
+    expect(saved.additionalSections).toEqual([{title:"",html:""}]);
 });

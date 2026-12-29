@@ -15,6 +15,7 @@ import type { RaceFeature } from "src/ui/components/feature/RaceFeature";
 import type { ClassesFeature } from "src/ui/components/feature/ClassesFeature";
 import type { CharacterSheetFeature } from "src/ui/components/feature/CharacterSheetFeature";
 import type { RollTraceResult } from "../domain/dice";
+import { entityIdSchema } from "src/domain/content-pack/schemas";
 
 export class UiEventListener implements IUiEventListener {
 
@@ -36,6 +37,7 @@ export class UiEventListener implements IUiEventListener {
         private sendOwlbearPreview?: (source: string, name: string) => Promise<void>,
         public isOwlbearIntegrationEnabled: () => boolean = () => false,
         public subscribeOwlbearRuntimeStatus: (listener: () => void) => () => void = () => () => {},
+        private resolvePackImage?: (id: string) => Promise<string | undefined>,
     ) {
         this.onBeastClick = this.onBeastClick.bind(this);
         this.onSpellClick = this.onSpellClick.bind(this);
@@ -112,6 +114,8 @@ export class UiEventListener implements IUiEventListener {
     }
 
     async onImageRequested(imageUrl: string): Promise<string> {
+        const id = imageUrl.startsWith("dnd:") ? imageUrl.slice(4) : imageUrl;
+        if (entityIdSchema.safeParse(id).success) return await this.resolvePackImage?.(id) ?? "";
         return await getImageSource(this.app, imageUrl);
     }
 

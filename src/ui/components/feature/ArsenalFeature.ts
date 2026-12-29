@@ -8,14 +8,15 @@ import type { IUiEventListener } from "src/domain/listeners/ui_event_listener";
 import type DndStatblockPlugin from "src/main";
 import type { BaseSidePanel } from "../sidepanel/BaseSidePanel";
 import type { BaseMdCodeBlockProcessor } from "../processor/BaseMdCodeBlockProcessor";
-import { createArsenalRepository } from "src/data/repositories/factories";
+import { PackWeaponRepository } from "src/data/repositories/PackWeaponRepository";
+import { getContentPackService } from "../content-pack/serviceRegistry";
 import { ArsenalMdCodeBlockProcessor } from "../processor/ArsenalMdCodeBlockProcessor";
 import { ArsenalSidePanel } from "../sidepanel/ArsenalSidePanel";
 
 export class ArsenalFeature extends BaseFeature<SmallWeapon, FullWeapon, ArsenalFilters> {
 
-    createRepository(database: DB): Repository<SmallWeapon, FullWeapon, ArsenalFilters> {
-        return createArsenalRepository(database);
+    createRepository(_database: DB): Repository<SmallWeapon, FullWeapon, ArsenalFilters> {
+        return new PackWeaponRepository(() => getContentPackService(this.plugin));
     }
 
     createSidePanel(plugin: DndStatblockPlugin, repository: Repository<SmallWeapon, FullWeapon, ArsenalFilters>, uiEventListener: IUiEventListener): BaseSidePanel<SmallWeapon, FullWeapon, ArsenalFilters> {

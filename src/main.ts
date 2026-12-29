@@ -11,6 +11,7 @@ import { UiEventListener } from './data/ui_event_listener';
 import type { IUiEventListener } from './domain/listeners/ui_event_listener';
 import DB from './data/database/DB';
 import { registerContentPackUi } from './ui/components/content-pack/registerContentPackUi';
+import { getContentPackService } from './ui/components/content-pack/serviceRegistry';
 import { InitiativeTrackerPanel } from './ui/components/sidepanel/side_panel_initiative_tracker';
 import { EncounterManager } from './domain/models/encounter/EncounterManager';
 import type { Encounter } from './domain/models/encounter/Encounter';
@@ -129,6 +130,7 @@ export default class DndStatblockPlugin extends Plugin {
 	private readonly mcpListeners = new Set<() => void>();
 	private unloading = false;
 	private disposeContentPackUi?: () => void;
+	private readonly packImageUrls = new Map<string, { revision: string; url: string }>();
 
 	#uiEventListener: IUiEventListener;
 
@@ -160,6 +162,7 @@ export default class DndStatblockPlugin extends Plugin {
 		this.pluginUpdateService = new PluginUpdateService(this.manifest.id, this.manifest.version, pluginDirectory);
 		this.addSettingTab(new OwlbearSettingsTab(this));
 
+		this.disposeContentPackUi = registerContentPackUi(this);
 		await this.#initialize(() => {
 			registerEncounterMdCodeBlockProcessor(
 				this, 
@@ -174,13 +177,14 @@ export default class DndStatblockPlugin extends Plugin {
 			this.registerOwlbearPreviewContextMenus();
 			console.log("dnd-dm-tools has been loaded.");
 		});
-		this.disposeContentPackUi = registerContentPackUi(this);
 		if (this.settings.owlbearSync.enabled) void this.prepareCloudflared();
 		if (this.settings.mcp.enabled) void this.retryMcp();
 	}
 
 	onunload() {
 		this.unloading = true;
+		for (const image of this.packImageUrls.values()) URL.revokeObjectURL(image.url);
+		this.packImageUrls.clear();
 		this.disposeContentPackUi?.();
 		void this.mcpServer?.stop();
 		this.mediaPlayback?.dispose();
@@ -188,6 +192,26 @@ export default class DndStatblockPlugin extends Plugin {
 		void this.stopOwlbearIntegration();
 		this.#dispose();
 		console.log("dnd-dm-tools has been unloaded.");
+	}
+
+	private async resolvePackImage(id: string): Promise<string | undefined> {
+		const service = await getContentPackService(this);
+		const current = service.getVisible(id);
+		const cached = this.packImageUrls.get(id);
+		if (!current || current.entity.kind !== "asset" || !current.entity.data.mediaType.startsWith("image/")) {
+			if (cached) { URL.revokeObjectURL(cached.url); this.packImageUrls.delete(id); }
+			return undefined;
+		}
+		if (cached?.revision === current.revision) return cached.url;
+		const bytes = await service.asset(id);
+		const latest = service.getVisible(id);
+		if (this.unloading || !latest || latest.revision !== current.revision || latest.entity.kind !== "asset") return undefined;
+		const newer = this.packImageUrls.get(id);
+		if (newer?.revision === latest.revision) return newer.url;
+		if (newer) URL.revokeObjectURL(newer.url);
+		const url = URL.createObjectURL(new Blob([Uint8Array.from(bytes).buffer], { type: current.entity.data.mediaType }));
+		this.packImageUrls.set(id, { revision: latest.revision, url });
+		return url;
 	}
 
 	async persistAssistantWorkspace(workspace: AssistantWorkspaceState): Promise<void> {
@@ -806,8 +830,13 @@ export default class DndStatblockPlugin extends Plugin {
 			(source, name) => this.publishOwlbearPreviewFromImage(source, name),
 			() => this.isOwlbearIntegrationEnabled(),
 			(listener) => this.subscribeOwlbearRuntimeStatus(listener),
+			(id) => this.resolvePackImage(id),
 		);
 		this.#uiEventListener.onMediaClick = (url) => this.openMediaUrl(url);
+		this.#uiEventListener.onPackEntityClick = async id => {
+			const result = await this.panelManager.resolveEntity(id);
+			if (result) await this.panelManager.openSearchResult(result);
+		};
 
 		this.bestiaryFeature = new BestiaryFeature(this, this.#database, this.#uiEventListener);
 		this.spellbookFeature = new SpellbookFeature(this, this.#database, this.#uiEventListener);

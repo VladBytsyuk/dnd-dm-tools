@@ -16,6 +16,8 @@
 		onCopyText?: (text: string) => void;
 		onEntityLinkClick?: (link: FullEquipmentEntityLink) => void | Promise<void>;
 		editable?: boolean;
+		packCatalog?: boolean;
+		packMarkdown?: boolean;
 		theme?: "dark" | "light";
 	};
 
@@ -25,6 +27,8 @@
 		onCopyText,
 		onEntityLinkClick,
 		editable = false,
+		packCatalog = false,
+		packMarkdown = false,
 		theme = "dark",
 	}: Props = $props();
 
@@ -100,6 +104,7 @@
 		sourceSuffix={isHomebrew ? "*" : ""}
 		wrapRussianName={true}
 		onInfoChange={updateCategories}
+		infoEditable={!packCatalog}
 		{editable}
 		{theme}
 	/>
@@ -108,7 +113,7 @@
 		<ChipsList {chips} {editable} showAddButton={false} {theme} />
 	{/if}
 
-	{#if editable || equipment.description?.html}
+	{#if editable || (!packMarkdown && equipment.description?.html)}
 		<TextBlock html={equipment.description?.html ?? ""} onHtmlChange={updateDescription} accentColor={accentColor} {onEntityLinkClick} {editable} {theme} />
 	{/if}
 </article>

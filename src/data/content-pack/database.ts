@@ -1,5 +1,10 @@
+import { migrateArtifactSchema } from './artifactMigration';
+import { migrateRaceSchema } from './raceMigration';
 import type { Database, SqlJsStatic } from 'sql.js';
 import { sha256, type PackStorage } from './storage';
+import { migrateMonsterSchema } from './monsterMigration';
+import { migrateBackgroundSchema } from './backgroundMigration';
+import { migrateClassSchema } from './classMigration';
 
 interface Generation {
     number: number;
@@ -75,15 +80,24 @@ export class V2Database {
                 const bytes = await storage.read(generation.path);
                 if (!matches(generation, bytes)) continue;
 
+                let intact = false;
                 try {
                     database = new SQL.Database(bytes);
                     setForeignKeys(database);
-                    if (database.exec('PRAGMA quick_check')[0]?.values[0]?.[0] === 'ok') {
-                        database.run('PRAGMA query_only = ON');
-                        return new V2Database(SQL, storage, releaseWriter, database, bytes, generation, generations[0].number);
-                    }
+                    intact = database.exec('PRAGMA quick_check')[0]?.values[0]?.[0] === 'ok';
                 } catch {
                     // An unreadable SQLite image cannot be selected even if its file matches the filename.
+                }
+                if (intact && database) {
+                    database.run('PRAGMA query_only = ON');
+                    const store = new V2Database(SQL, storage, releaseWriter, database, bytes, generation, generations[0].number);
+                    try {
+                        await store.migrate();
+                        return store;
+                    } catch (error) {
+                        database = store.live;
+                        throw error;
+                    }
                 }
                 database?.close();
                 database = undefined;
@@ -107,6 +121,42 @@ export class V2Database {
     read<T>(reader: (database: Database) => T): T {
         if (this.closing) throw new Error('SQLite v2 storage is closing');
         return reader(this.live);
+    }
+
+    private async migrate(): Promise<void> {
+        const version = Number(this.read(database => database.exec('PRAGMA user_version')[0]?.values[0]?.[0]));
+        if (version === 2) return;
+        if (version !== 1) throw new Error(`Unsupported SQLite v2 schema version: ${version}`);
+        await this.write(database => {
+            database.run('ALTER TABLE feats ADD COLUMN homebrew INTEGER CHECK (homebrew IN (0,1))');
+            database.run('ALTER TABLE equipment ADD COLUMN homebrew INTEGER CHECK (homebrew IN (0,1))');
+            database.run('ALTER TABLE weapons ADD COLUMN weapon_type_order INTEGER');
+            database.run('ALTER TABLE weapons ADD COLUMN homebrew INTEGER CHECK (homebrew IN (0,1))');
+            database.run('ALTER TABLE weapon_properties ADD COLUMN distance TEXT');
+            database.run('ALTER TABLE armor ADD COLUMN armor_type_order INTEGER');
+            database.run('ALTER TABLE rule_groups ADD COLUMN group_text TEXT');
+            database.run('ALTER TABLE rule_groups ADD COLUMN icon TEXT');
+            database.run('ALTER TABLE rules ADD COLUMN group_text TEXT');
+            database.run('ALTER TABLE conditions ADD COLUMN group_text TEXT');
+            database.run('ALTER TABLE conditions ADD COLUMN icon TEXT');
+            database.run('ALTER TABLE equipment_categories RENAME TO equipment_categories_v1');
+            database.run(`CREATE TABLE equipment_categories (
+                pack_id TEXT NOT NULL, local_id TEXT NOT NULL, position INTEGER NOT NULL, category TEXT NOT NULL,
+                PRIMARY KEY (pack_id, local_id, position),
+                FOREIGN KEY (pack_id, local_id) REFERENCES equipment (pack_id, local_id) ON DELETE CASCADE
+            )`);
+            database.run(`INSERT INTO equipment_categories (pack_id, local_id, position, category)
+                SELECT pack_id, local_id, row_number() OVER (PARTITION BY pack_id, local_id ORDER BY rowid) - 1, category
+                FROM equipment_categories_v1`);
+            database.run('DROP TABLE equipment_categories_v1');
+            database.run('CREATE INDEX equipment_categories_by_name ON equipment_categories (category, pack_id, local_id)');
+            migrateArtifactSchema(database);
+            migrateRaceSchema(database);
+            migrateMonsterSchema(database);
+            migrateBackgroundSchema(database);
+            migrateClassSchema(database);
+            database.run('PRAGMA user_version = 2');
+        });
     }
 
     subscribe(listener: () => void): () => void {

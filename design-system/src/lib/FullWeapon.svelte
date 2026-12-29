@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isDndEntityLink } from "./entityLinks";
 	import "./colors.css";
 	import Coins from "lucide-svelte/icons/coins";
 	import Sword from "lucide-svelte/icons/sword";
@@ -16,6 +17,8 @@
 		onEntityLinkClick?: (link: FullWeaponEntityLink) => void | Promise<void>;
 		resolvePropertyUrl?: (name: string) => string | undefined;
 		editable?: boolean;
+		packCatalog?: boolean;
+		packMarkdown?: boolean;
 		theme?: "dark" | "light";
 	};
 
@@ -26,23 +29,10 @@
 		onEntityLinkClick,
 		resolvePropertyUrl,
 		editable = false,
+		packCatalog = false,
+		packMarkdown = false,
 		theme = "dark",
 	}: Props = $props();
-
-	const entityPathPrefixes = [
-		"/bestiary/",
-		"/spells/",
-		"/screens/",
-		"/weapons/",
-		"/armors/",
-		"/backgrounds/",
-		"/feats/",
-		"/races/",
-		"/classes/",
-		"/character-sheets/",
-		"/items/magic/",
-		"/items/",
-	] as const;
 
 	const accentBackground = "var(--full-weapon-accent)";
 	let accentColor = $derived(colorForTheme("var(--ds-weapon-sub)"));
@@ -84,7 +74,7 @@
 				const name = match ? match[1] : value;
 				weapon.properties = weapon.properties.map((item, itemIndex) =>
 					itemIndex === index
-						? { ...item, name, distance: match?.[2], url: resolvePropertyUrl?.(name) ?? item.url }
+						? { ...item, name, distance: match ? match[2] : packCatalog ? item.distance : undefined, url: resolvePropertyUrl?.(name) ?? item.url }
 						: item,
 				);
 			},
@@ -122,7 +112,7 @@
 	}
 
 	function isEntityPath(href: string): boolean {
-		return entityPathPrefixes.some((prefix) => href.startsWith(prefix));
+		return isDndEntityLink(href);
 	}
 </script>
 
@@ -144,7 +134,7 @@
 
 	<ChipsList {chips} {editable} onAddChip={addProperty} {theme} />
 
-	{#if editable || weapon.description?.html}
+	{#if editable || (!packMarkdown && weapon.description?.html)}
 		<TextBlock
 			html={weapon.description?.html ?? ""}
 			onHtmlChange={updateDescription}
@@ -155,7 +145,7 @@
 		/>
 	{/if}
 
-	{#if editable || weapon.special?.html}
+	{#if editable || (!packMarkdown && weapon.special?.html)}
 		<FilledTextBlock
 			html={weapon.special?.html ?? ""}
 			onHtmlChange={updateSpecial}

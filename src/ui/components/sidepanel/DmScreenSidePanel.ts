@@ -2,7 +2,7 @@ import type { DmScreenItem } from "src/domain/models/dm_screen/DmScreenItem";
 import DmScreenSidePanelUi from "src/ui/layout/sidepanel/DmScreenSidePanelUi.svelte";
 import { mount } from "svelte";
 import { BaseSidePanel } from "./BaseSidePanel";
-import { DmScreenRepository } from "src/data/repositories/DmScreenRepository";
+import type { DmScreen } from "src/domain/repositories/DmScreen";
 
 export class DmScreenSidePanel extends BaseSidePanel<DmScreenItem, DmScreenItem, any> {
 
@@ -11,10 +11,7 @@ export class DmScreenSidePanel extends BaseSidePanel<DmScreenItem, DmScreenItem,
     getTitle(): string { return "Ширма"; }
 
     async mountSvelteComponent(element: Element) {
-        if (!(this.repository instanceof DmScreenRepository)) {
-            throw new Error("DmScreenSidePanel can only be used with DmScreenRepository");
-        }
-        const dmScreenRepository = this.repository as DmScreenRepository;
+        const dmScreenRepository = this.repository as DmScreen & { getFavoriteArticles(): Promise<DmScreenItem[]> };
         return mount(DmScreenSidePanelUi, {
             target: element,
             props: {
@@ -25,6 +22,11 @@ export class DmScreenSidePanel extends BaseSidePanel<DmScreenItem, DmScreenItem,
                 getChildrenCount: async (item: DmScreenItem) => await dmScreenRepository.getChildrenCount(item),
                 getChildren: async (item: DmScreenItem) => await dmScreenRepository.getChildren(item),
                 getFullItem: async (item: DmScreenItem) => await dmScreenRepository.getFullItem(item),
+				subscribeCatalog: (listener: (url: string) => void) => dmScreenRepository.subscribeExternalChanges?.(listener) ?? (() => {}),
+				getRoots: async () => dmScreenRepository.getAllRootItems(),
+				saveItem: (item: DmScreenItem, originalUrl?: string) => dmScreenRepository.putItem(item, { originalUrl }),
+				deleteItem: (id: string) => dmScreenRepository.deleteItem(id),
+				createItem: () => dmScreenRepository.createEmptyFullItem(),
 				favorites: dmScreenRepository.favorites,
 				getFavoriteArticles: async () => await dmScreenRepository.getFavoriteArticles(),
             },

@@ -36,4 +36,5 @@ export type FullWeaponViewModel = {
 	properties: FullWeaponProperty[];
 	description?: FullWeaponHtmlContent;
 	special?: FullWeaponHtmlContent;
+	homebrew?: boolean;
 };

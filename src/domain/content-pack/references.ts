@@ -3,7 +3,7 @@ import { entityIdSchema } from "./schemas";
 import type { PackEntity, PackManifest } from "./schemas";
 
 type MarkdownNode = ReturnType<typeof fromMarkdown>["children"][number];
-type TargetKind = PackEntity["kind"] | "class" | "subclass" | "encounter";
+type TargetKind = PackEntity["kind"] | "class" | "subclass" | "encounter" | "rule";
 
 export interface ReferenceTarget {
     ruleset: PackManifest["ruleset"];
@@ -32,6 +32,7 @@ export interface Reference {
     class?: string;
     kinds?: readonly TargetKind[];
     audio?: boolean;
+    image?: boolean;
 }
 
 function markdownReferences(value: string | undefined, field: string): Reference[] {
@@ -120,6 +121,97 @@ export function referencesOf(entity: PackEntity): Reference[] {
         }
         case "note":
             return markdownReferences(entity.data.markdown, "data.markdown");
+        case "feat":
+            return [
+                ...markdownReferences(entity.data.requirements, "data.requirements"),
+                ...markdownReferences(entity.data.description, "data.description"),
+            ];
+        case "equipment":
+            return markdownReferences(entity.data.description, "data.description");
+        case "weapon":
+            return [
+                ...entity.data.properties.flatMap((property, index): Reference[] => property.entityId ? [{
+                    targetId: property.entityId, role: "weapon.property", ordinal: index,
+                    field: `data.properties.${index}.entityId`, kinds: ["rule"],
+                }] : []),
+                ...markdownReferences(entity.data.description, "data.description"),
+                ...markdownReferences(entity.data.special, "data.special"),
+                ...entity.data.properties.flatMap((property, index) => markdownReferences(property.description, `data.properties.${index}.description`)),
+            ];
+        case "armor":
+            return markdownReferences(entity.data.description, "data.description");
+        case "monster": {
+            const d = entity.data;
+            const actionRefs = (["actions", "bonusActions", "reactions"] as const).flatMap(category =>
+                (d[category] ?? []).flatMap((action, index): Reference[] => [
+                    ...(action.entityId ? [{ targetId: action.entityId, role: `monster.${category}.entity`, ordinal: index, field: `data.${category}.${index}.entityId` }] : []),
+                    ...(action.weaponId ? [{ targetId: action.weaponId, role: `monster.${category}.weapon`, ordinal: index, field: `data.${category}.${index}.weaponId`, kinds: ["weapon"] as const }] : []),
+                    ...(typeof action.value === "string" ? markdownReferences(action.value, `data.${category}.${index}.value`) : []),
+                ]));
+            return [
+                ...(d.armors ?? []).flatMap((armor, index): Reference[] => armor.entityId ? [{ targetId: armor.entityId,
+                    role: "monster.armor", ordinal: index, field: `data.armors.${index}.entityId`, kinds: ["armor"] }] : []),
+                ...d.images.map((targetId, index): Reference => ({ targetId, role: "monster.image", ordinal: index,
+                    field: `data.images.${index}`, kinds: ["asset"], image: true })),
+                ...actionRefs,
+                ...markdownReferences(d.description, "data.description"),
+                ...markdownReferences(d.legendary?.description, "data.legendary.description"),
+                ...markdownReferences(d.mythic?.description, "data.mythic.description"),
+                ...(["description", "action", "effect"] as const).flatMap(key => markdownReferences(d.lair?.[key], `data.lair.${key}`)),
+                ...(d.tags ?? []).flatMap((tag, i) => markdownReferences(tag.description, `data.tags.${i}.description`)),
+            ];
+        }
+        case "magic-item": {
+            const d = entity.data;
+            return [
+                ...(d.detailType ?? []).flatMap((v, i): Reference[] => v.entityId ? [{ targetId: v.entityId, role: "magic-item.base", ordinal: i, field: `data.detailType.${i}.entityId`, kinds: ["weapon", "armor", "equipment"] }] : []),
+                ...(d.images ?? []).map((targetId, i): Reference => ({ targetId, role: "magic-item.image", ordinal: i, field: `data.images.${i}`, kinds: ["asset"], image: true })),
+                ...markdownReferences(d.description, "data.description"),
+                ...(d.detailCustomization ?? []).flatMap((value, i) => markdownReferences(value, `data.detailCustomization.${i}`)),
+            ];
+        }
+        case "race":
+        case "subrace": {
+            const d = entity.data;
+            return [
+                ...(entity.kind === "subrace" ? [{ targetId: entity.data.parentId, role: "subrace.race", ordinal: 0, field: "data.parentId", kinds: ["race"] as const }] : []),
+                ...(d.imageId ? [{ targetId: d.imageId, role: "race.image", ordinal: 0, field: "data.imageId", kinds: ["asset"] as const, image: true }] : []),
+                ...markdownReferences(d.description, "data.description"),
+                ...d.skills.flatMap((v, i) => markdownReferences(v.description, `data.skills.${i}.description`)),
+                ...(d.additionalSections ?? []).flatMap((v, i) => markdownReferences(v.markdown, `data.additionalSections.${i}.markdown`)),
+            ];
+        }
+        case "background": {
+            const d = entity.data;
+            return [
+                ...markdownReferences(d.description, "data.description"), ...markdownReferences(d.toolOwnership, "data.toolOwnership"),
+                ...markdownReferences(d.skillDescription, "data.skillDescription"), ...markdownReferences(d.personalization, "data.personalization"),
+                ...markdownReferences(d.associatedMarkdown, "data.associatedMarkdown"),
+                ...d.equipments.flatMap((value, i) => markdownReferences(value, `data.equipments.${i}`)),
+                ...(d.personalizationTables ?? []).flatMap((table, i) => [
+                    ...table.thead.flatMap((value, j) => markdownReferences(value, `data.personalizationTables.${i}.thead.${j}`)),
+                    ...table.tbody.flatMap((row, j) => row.flatMap((value, k) => markdownReferences(value, `data.personalizationTables.${i}.tbody.${j}.${k}`))),
+                ]),
+            ];
+        }
+        case "class":
+            return markdownReferences(entity.data.content, "data.content");
+        case "subclass":
+            return [{ targetId: entity.data.parentId, role: "subclass.class", ordinal: 0, field: "data.parentId", kinds: ["class"] },
+                ...markdownReferences(entity.data.content, "data.content")];
+        case "rule-group":
+            return [
+                ...(entity.data.parentId ? [{ targetId: entity.data.parentId, role: "rule.parent", ordinal: 0,
+                    field: "data.parentId", kinds: ["rule-group"] as const }] : []),
+                ...markdownReferences(entity.data.description, "data.description"),
+            ];
+        case "rule":
+        case "condition":
+            return [
+                ...(entity.data.groupId ? [{ targetId: entity.data.groupId, role: "rule.group", ordinal: 0,
+                    field: "data.groupId", kinds: ["rule-group"] as const }] : []),
+                ...markdownReferences(entity.data.description, "data.description"),
+            ];
         case "asset":
             return [];
     }
@@ -134,6 +226,7 @@ function targetIssue(
     if (target.ruleset !== ruleset) return "wrong-ruleset";
     if (reference.kinds && !reference.kinds.some(kind => kind === target.kind)) return "wrong-kind";
     if (reference.audio && !target.mediaType?.startsWith("audio/")) return "wrong-media-type";
+    if (reference.image && !target.mediaType?.startsWith("image/")) return "wrong-media-type";
 }
 
 export function validateReferences(
@@ -141,8 +234,26 @@ export function validateReferences(
     entities: readonly PackEntity[],
     resolve?: ResolveExternalEntity,
 ): ReferenceDiagnostic[] {
+    const parents = new Map<string, string>();
+    for (const entity of entities) {
+        if (entity.kind === "rule-group" && entity.data.parentId) parents.set(entity.entityId, entity.data.parentId);
+    }
+    const complete = new Set<string>();
+    for (const start of parents.keys()) {
+        const path = new Set<string>();
+        let id: string | undefined = start;
+        while (id && parents.has(id) && !complete.has(id)) {
+            if (path.has(id)) throw new Error(`Cyclic rule hierarchy: ${id}`);
+            path.add(id);
+            id = parents.get(id);
+        }
+        for (const visited of path) complete.add(visited);
+    }
     const local = new Map<string, ReferenceTarget>();
     for (const entity of entities) {
+        if (entity.kind === "weapon" && entity.data.mastery2024 !== undefined && manifest.ruleset !== "2024") {
+            throw new Error(`Weapon mastery requires edition 2024: ${entity.entityId}`);
+        }
         if (!entity.entityId.startsWith(`${manifest.packId}:`)) {
             throw new Error(`Entity ID prefix does not match manifest packId: ${entity.entityId}`);
         }

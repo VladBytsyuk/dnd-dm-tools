@@ -15,8 +15,8 @@
 	};
 
 	let {
-		somatic = $bindable(false),
-		verbal = $bindable(false),
+		somatic = $bindable<boolean | undefined>(),
+		verbal = $bindable<boolean | undefined>(),
 		material = $bindable<string | undefined>(),
 		background = "#d4d4d4",
 		editable = false,

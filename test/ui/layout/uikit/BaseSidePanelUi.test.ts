@@ -20,7 +20,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-function setup(options: { panelKey?: "bestiary" | "races"; item?: BaseItem } = {}) {
+function setup(options: { panelKey?: "bestiary" | "races" | "spellbook" | "feats" | "arsenal" | "armory"; item?: BaseItem } = {}) {
 	const item = options.item ?? { ...EmptyFullMonster(), name: { rus: "Монстр", eng: "Monster" }, url: "/bestiary/monster", origin: "manual" as const };
 	let currentItem = item;
 	let items = [item];
@@ -70,6 +70,77 @@ function setup(options: { panelKey?: "bestiary" | "races"; item?: BaseItem } = {
 }
 
 describe("permanent design in entity panels", () => {
+	it("edits a pack weapon property using its complete ID and distance", async () => {
+		const weapon = {
+			name: { rus: "Клинок", eng: "Blade" }, url: "book:blade", origin: "pack" as const, packRevision: "before", packRuleset: "2024" as const, mastery2024: "sap",
+			source: { shortName: "BK", name: "Книга", group: { name: "", shortName: "" } },
+			type: { name: "Воинское", order: 0 }, damage: { dice: "1к6", type: "рубящий" }, price: "", weight: 0,
+			properties: [{ name: "Метательное", url: "rules:throw", distance: "", description: "Описание" }],
+		};
+		const test = setup({ panelKey: "arsenal", item: weapon });
+		await fireEvent.click(await screen.findByText("Клинок"));
+		await fireEvent.click(screen.getByRole("button", { name: "Редактировать", exact: true }));
+		await fireEvent.input(screen.getByLabelText("ID свойства 1"), { target: { value: "other:throw" } });
+		await fireEvent.input(screen.getByLabelText("Дистанция свойства 1"), { target: { value: "20/60" } });
+		await fireEvent.input(screen.getByLabelText("Мастерство 2024"), { target: { value: "push" } });
+		await fireEvent.click(screen.getByRole("button", { name: "Сохранить", exact: true }));
+		await waitFor(() => expect(test.repository.putItem).toHaveBeenCalledWith(expect.objectContaining({
+			url: "book:blade", mastery2024: "push", type: { name: "Воинское", order: 0 }, properties: [expect.objectContaining({ url: "other:throw", distance: "20/60", description: "Описание" })],
+		}), { originalUrl: "book:blade", originalOrigin: "pack" }));
+	});
+
+	it("allows a zero strength requirement and explicit false stealth disadvantage", async () => {
+		const armor = {
+			name: { rus: "Броня", eng: "Armor" }, url: "book:armor", origin: "pack" as const, packRevision: "before",
+			source: { shortName: "", name: "", group: { name: "", shortName: "" } }, type: { name: "Лёгкая" },
+			armorClass: "11 + Ловкость", price: "", weight: 0, description: "", duration: "",
+		};
+		const test = setup({ panelKey: "armory", item: armor });
+		await fireEvent.click(await screen.findByText("Броня"));
+		await fireEvent.click(screen.getByRole("button", { name: "Редактировать", exact: true }));
+		await fireEvent.click(screen.getByLabelText("Требование силы указано"));
+		await fireEvent.change(screen.getByLabelText("Помеха скрытности"), { target: { value: "false" } });
+		await fireEvent.click(screen.getByRole("button", { name: "Сохранить", exact: true }));
+		await waitFor(() => expect(test.repository.putItem).toHaveBeenCalledWith(expect.objectContaining({ requirement: 0, disadvantage: false }), expect.any(Object)));
+	});
+	it("edits an installed-pack feat while retaining its revision", async () => {
+		const feat = {
+			name: { rus: "Черта", eng: "Feat" }, url: "book:feat", origin: "pack" as const, packRevision: "before",
+			source: { shortName: "BK", name: "Книга", group: { name: "", shortName: "" } }, requirements: "", description: "Текст", homebrew: false,
+		};
+		const test = setup({ panelKey: "feats", item: feat });
+		test.repository.getFullItemByUrl.mockResolvedValue({ ...feat, name: { ...feat.name, rus: "Новая черта" }, packRevision: "after" });
+		await fireEvent.click(await screen.findByText("Черта"));
+		await fireEvent.click(screen.getByRole("button", { name: "Редактировать", exact: true }));
+		await fireEvent.input(await screen.findByDisplayValue("Черта"), { target: { value: "Новая черта" } });
+		await fireEvent.click(screen.getByRole("button", { name: "Сохранить", exact: true }));
+		await waitFor(() => expect(test.repository.putItem).toHaveBeenCalledWith(expect.objectContaining({
+			url: "book:feat", packRevision: "before", homebrew: false,
+		}), { originalUrl: "book:feat", originalOrigin: "pack" }));
+		await screen.findByText("Новая черта");
+	});
+	it("edits pack spells with full reference IDs and reloads the saved revision", async () => {
+		const spell = {
+			name: { rus: "Искра", eng: "Spark" }, url: "story:spark", origin: "pack" as const, packRevision: "before",
+			level: 0, school: "Эвокация", components: {}, source: { shortName: "BK", name: "Книга", group: { name: "", shortName: "" } },
+			time: "", range: "", duration: "", description: "", classes: [{ name: "Волшебник", url: "classes:wizard" }],
+		};
+		const test = setup({ panelKey: "spellbook", item: spell });
+		test.repository.getFullItemByUrl.mockResolvedValue({ ...spell, name: { ...spell.name, rus: "Яркая искра" }, packRevision: "after" });
+		await fireEvent.click(await screen.findByText("Искра"));
+		await fireEvent.click(screen.getByRole("button", { name: "Редактировать", exact: true }));
+		await fireEvent.input(await screen.findByDisplayValue("Искра"), { target: { value: "Яркая искра" } });
+		await fireEvent.input(screen.getByLabelText("Название источника"), { target: { value: "Новая книга" } });
+		await fireEvent.change(screen.getByLabelText("Классы"), { target: { value: "Маг [other:wizard]" } });
+		await fireEvent.click(screen.getByRole("button", { name: "Сохранить", exact: true }));
+		await waitFor(() => expect(test.repository.putItem).toHaveBeenCalledWith(expect.objectContaining({
+			url: "story:spark", packRevision: "before", source: expect.objectContaining({ name: "Новая книга" }), classes: [{ name: "Маг", url: "other:wizard" }],
+		}), { originalUrl: "story:spark", originalOrigin: "pack" }));
+		await screen.findByText("Яркая искра");
+		await fireEvent.click(screen.getByRole("button", { name: "Редактировать", exact: true }));
+		await fireEvent.click(screen.getByRole("button", { name: "Сохранить", exact: true }));
+		await waitFor(() => expect(test.repository.putItem).toHaveBeenLastCalledWith(expect.objectContaining({ packRevision: "after" }), expect.any(Object)));
+	});
 	it("opens the new cards and connects favorites, editing, copying and deletion", async () => {
 		const writeText = vi.fn(async () => {});
 		vi.stubGlobal("navigator", { clipboard: { writeText } });
@@ -101,6 +172,13 @@ describe("permanent design in entity panels", () => {
 });
 
 describe("external entity changes", () => {
+	it("refreshes an open card when the whole catalog changes", async () => {
+		const test = setup();
+		await fireEvent.click(await screen.findByText("Монстр"));
+		test.externalChange("После переключения", "");
+		await screen.findByText("После переключения");
+		expect(test.repository.getFullItemByUrl).toHaveBeenCalledWith(test.item.url);
+	});
 	it("refreshes the list without fetching full cards", async () => {
 		const test = setup();
 		await screen.findByText("Монстр");

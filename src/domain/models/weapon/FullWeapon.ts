@@ -6,4 +6,5 @@ export interface FullWeapon extends SmallWeapon {
     special?: string;
     description?: string;
     properties: WeaponProperty[];
+    mastery2024?: string;
 }

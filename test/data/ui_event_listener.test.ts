@@ -17,6 +17,14 @@ vi.mock('src/domain/utils/image_utils', () => ({
 }));
 
 describe('UI Event Listener', () => {
+    it('resolves complete pack image IDs through the offline pack resolver', async () => {
+        const resolve = vi.fn(async (id: string) => id === "art:portrait" ? "blob:portrait" : undefined);
+        const listener = new (UiEventListener as any)(new App(), ...Array(12).fill(() => null), undefined, undefined, undefined, resolve) as UiEventListener;
+        await expect(listener.onImageRequested("dnd:art:portrait")).resolves.toBe("blob:portrait");
+        await expect(listener.onImageRequested("other:portrait")).resolves.toBe("");
+        expect(resolve).toHaveBeenCalledWith("art:portrait");
+        expect(resolve).toHaveBeenCalledWith("other:portrait");
+    });
     it('should call bestiary feature on beast click', async () => {
         // Arrange
         const app = new App();

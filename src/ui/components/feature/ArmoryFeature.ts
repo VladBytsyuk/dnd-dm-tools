@@ -4,7 +4,8 @@ import type { FullArmor } from "src/domain/models/armor/FullArmor";
 import type { ArmoryFilters } from "src/domain/models/armor/ArmoryFilters";
 import type DB from "src/data/database/DB";
 import type { Repository } from "src/domain/repositories/Repository";
-import { createArmoryRepository } from "src/data/repositories/factories";
+import { PackArmorRepository } from "src/data/repositories/PackArmorRepository";
+import { getContentPackService } from "../content-pack/serviceRegistry";
 import type { IUiEventListener } from "src/domain/listeners/ui_event_listener";
 import type DndStatblockPlugin from "src/main";
 import type { BaseSidePanel } from "../sidepanel/BaseSidePanel";
@@ -14,8 +15,8 @@ import { ArmorySidePanel } from "../sidepanel/ArmorySidePanel";
 
 export class ArmoryFeature extends BaseFeature<SmallArmor, FullArmor, ArmoryFilters> {
 
-    createRepository(database: DB): Repository<SmallArmor, FullArmor, ArmoryFilters> | null {
-        return createArmoryRepository(database);
+    createRepository(_database: DB): Repository<SmallArmor, FullArmor, ArmoryFilters> | null {
+        return new PackArmorRepository(() => getContentPackService(this.plugin));
     }
     
     createSidePanel(plugin: DndStatblockPlugin, repository: Repository<SmallArmor, FullArmor, ArmoryFilters>, uiEventListener: IUiEventListener): BaseSidePanel<SmallArmor, FullArmor, ArmoryFilters> | null {
