@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { entityIdSchema } from "src/domain/content-pack/schemas";
 import type { McpOperation, McpOperationAccess, McpOperationError, McpOperationStatus, McpChange } from "src/data/database/McpOperationsDao";
 import type { BaseItem } from "src/domain/models/common/BaseItem";
 import type { ItemSaveContext, ItemSaveResult } from "src/domain/models/common/EntityOrigin";
@@ -22,7 +23,7 @@ export interface McpEntitiesDependencies {
 	updateMedia(mutator: (state: MediaState) => void, beforeWrite?: () => void): Promise<void>;
 	operations?: McpOperationAccess;
 	readBarrier?(): Promise<void>;
-	atomic?<T>(callback: (scope: McpEntitiesDependencies) => Promise<T>): Promise<T>;
+	atomic?<T>(callback: (scope: McpEntitiesDependencies) => Promise<T>, kinds?: readonly McpEntityKind[]): Promise<T>;
 	removeEntity?(kind: McpReferenceKind, url: string): Promise<void>;
 	assertRemovable?(kind: McpEntityKind, data: Record<string, unknown>, removing: ReadonlySet<string>): void | Promise<void>;
 	onEntitySaved?(kind: McpEntityKind, url: string): void | Promise<void>;
@@ -38,7 +39,7 @@ export interface PreparedMcpWrite {
 	readonly fingerprint: string;
 	readonly data: Readonly<Record<string, unknown>>;
 }
-type EntityData = Record<string, unknown> & { url: string; origin?: "remote" | "manual"; subraces?: EntityData[] };
+type EntityData = Record<string, unknown> & { url: string; origin?: "remote" | "manual" | "pack"; subraces?: EntityData[] };
 export type McpBatchAction = { operation: "create" | "update" | "patch"; kind: McpEntityKind; data?: Record<string, unknown>; changes?: Record<string, unknown>; url?: string; expectedRevision?: string };
 type WriteSnapshot = { context: ItemSaveContext; used: boolean; audioAssets: AudioAsset[] };
 const audioVariants = ["normal", "combat"] as const;
@@ -131,20 +132,21 @@ export class McpEntities {
 		const data = this.parse(kind, input);
 		const audioAssets = this.prepareAudio(kind, data);
 		if (await this.exists(kind, data.url)) throw new Error("Этот URL уже занят.");
-		if (isReference(kind)) { setManual(data); await this.validateRaceTree(kind, data); }
+		if (isReference(kind)) { if (!entityIdSchema.safeParse(data.url).success) setManual(data); else data.origin = "pack"; await this.validateRaceTree(kind, data); }
 		else this.validateMedia(kind, data, audioAssets);
 		return this.prepare("create", kind, data, null, null, {}, audioAssets);
 	}
 	async prepareUpdate(kind: McpEntityKind, url: string, input: unknown, expectedRevision: string): Promise<PreparedMcpWrite> {
 		const existing = await this.getEntity(kind, url);
 		if (!expectedRevision || existing.revision !== expectedRevision) throw new Error("Сущность изменилась: прочитайте её заново перед подтверждением.");
-		const data = this.parse(kind, input, isReference(kind) && existing.data.origin === "manual" ? existing.data : undefined);
+		const data = this.parse(kind, input, isReference(kind) && (existing.data.origin === "manual" || existing.data.origin === "pack") ? existing.data : undefined);
 		const audioAssets = this.prepareAudio(kind, data);
 		const context: ItemSaveContext = {};
 		if (isReference(kind)) {
+			if (existing.data.origin === "pack") data.packRevision = existing.data.packRevision;
 			context.originalUrl = url;
 			context.originalOrigin = existing.data.origin ?? "remote";
-			if (context.originalOrigin === "manual") {
+			if (context.originalOrigin === "manual" || context.originalOrigin === "pack") {
 				if (existing.data.id !== undefined && data.id !== existing.data.id) throw new McpError("validation", "ID ручной сущности неизменяемый.");
 				if (data.url !== url) throw new Error("URL ручной сущности неизменяемый.");
 				if (kind === "races") context.parentUrl = await this.dependencies.repositories[kind].getParentUrl?.(url) ?? undefined;
@@ -153,8 +155,8 @@ export class McpEntities {
 				// A remote race tree must be copied with fresh descendant URLs too.
 				for (const child of flattenData(data).slice(1)) child.url = `${MCP_ENTITY_URL_PREFIXES.races}manual-${randomUUID()}`;
 			}
-			setManual(data);
-			await this.validateRaceTree(kind, data, context.originalOrigin === "manual" ? existing.data : undefined);
+			if (context.originalOrigin !== "pack") setManual(data);
+			await this.validateRaceTree(kind, data, context.originalOrigin === "manual" || context.originalOrigin === "pack" ? existing.data : undefined);
 		} else {
 			if (data.url !== url || data.id !== existing.data.id) throw new Error("ID и URL медиасущности неизменяемые.");
 			this.validateMedia(kind, data, audioAssets);
@@ -317,7 +319,7 @@ export class McpEntities {
 		for (const change of [...target.changes].reverse()) {
 			const current = await this.getEntity(change.kind, change.url);
 			if (mcpEntityRevision(current.data) !== mcpEntityRevision(change.after)) throw new McpError("conflict", "Запись изменилась после операции; откат недоступен.");
-			const context: ItemSaveContext = { originalUrl: change.url, originalOrigin: "manual" };
+			const context: ItemSaveContext = { originalUrl: change.url, originalOrigin: current.data.origin ?? "manual" };
 			if (change.kind === "races") context.parentUrl = await this.dependencies.repositories.races.getParentUrl?.(change.url) ?? undefined;
 			const base = this.prepare(change.before ? "update" : "delete", change.kind, structuredClone(change.before ?? change.after!) as EntityData, current.data, current.revision, context);
 			const write = deepFreeze({ ...base, isUndo: true });
@@ -361,7 +363,9 @@ export class McpEntities {
 								const retained = new Set(flattenData(write.data as EntityData).map(item => item.url));
 								for (const child of flattenData(before).slice(1).reverse()) if (!retained.has(child.url)) await gateway.removeForUndo("races", child, affected);
 							}
-							const saved = await scope.repositories[write.kind].putItem(structuredClone(write.data) as never, { ...snapshot.context, beforeWrite: async () => assertActive() });
+							const restored = structuredClone(write.data) as EntityData;
+							if (before.origin === "pack") restored.packRevision = before.packRevision;
+							const saved = await scope.repositories[write.kind].putItem(restored as never, { ...snapshot.context, beforeWrite: async () => assertActive() });
 							if (!saved.ok) throw new McpError("save_failed", saved.message);
 						} else await scope.updateMedia(state => saveMediaRecord(state, write.kind as MediaKind, write.data as unknown as MediaRecord), assertActive);
 						results.push({ kind: write.kind, url: write.url, undone: true });
@@ -380,7 +384,7 @@ export class McpEntities {
 			};
 			try {
 				if (!this.dependencies.atomic && (prepared.length > 1 || targetId)) throw new McpError("unavailable", "Атомарное сохранение недоступно.");
-				const result = await (this.dependencies.atomic ? this.dependencies.atomic(execute) : execute(this.dependencies));
+				const result = await (this.dependencies.atomic ? this.dependencies.atomic(execute, prepared.map(item => item.kind)) : execute(this.dependencies));
 				for (const write of prepared) try { await this.dependencies.onEntitySaved?.(write.kind, write.url); } catch (error) { console.warn("MCP UI notification failed", error); }
 				return result;
 			} catch (error) {
@@ -484,7 +488,7 @@ export class McpEntities {
 		const entries = flattenData(data), urls = new Set(entries.map((item) => item.url));
 		if (urls.size !== entries.length) throw new Error("URL рас и подрас должны быть уникальны.");
 		for (const entry of entries) {
-			if (known.has(entry.url) && (!allowed.has(entry.url) || known.get(entry.url)?.origin !== "manual")) throw new Error("Нельзя перезаписать другую расу или подрасу.");
+			if (known.has(entry.url) && (!allowed.has(entry.url) || !["manual", "pack"].includes(known.get(entry.url)?.origin ?? "remote"))) throw new Error("Нельзя перезаписать другую расу или подрасу.");
 		}
 		for (const url of allowed) if (!urls.has(url)) throw new Error("Удаление подрас через MCP недоступно.");
 		// Existing descendants cannot silently be reparented by a tree update.

@@ -4,7 +4,8 @@ import type { FullSpell } from "src/domain/models/spell/FullSpell";
 import type { SpellbookFilters } from "src/domain/models/spell/SpellbookFilters";
 import type DB from "src/data/database/DB";
 import type { Repository } from "src/domain/repositories/Repository";
-import { createSpellbookRepository } from "src/data/repositories/factories";
+import { PackSpellbookRepository } from "src/data/repositories/PackSpellbookRepository";
+import { getContentPackService } from "../content-pack/serviceRegistry";
 import type DndStatblockPlugin from "src/main";
 import { SpellBookSidePanel } from "../sidepanel/SpellbookSidePanel";
 import type { BaseMdCodeBlockProcessor } from "../processor/BaseMdCodeBlockProcessor";
@@ -16,8 +17,8 @@ import type { BaseSidePanel } from "../sidepanel/BaseSidePanel";
 
 export class SpellbookFeature extends BaseFeature<SmallSpell, FullSpell, SpellbookFilters> {
 
-    createRepository(database: DB): Repository<SmallSpell, FullSpell, SpellbookFilters> {
-        return createSpellbookRepository(database);
+    createRepository(_database: DB): Repository<SmallSpell, FullSpell, SpellbookFilters> {
+        return new PackSpellbookRepository(() => getContentPackService(this.plugin));
     }
 
     createSidePanel(plugin: DndStatblockPlugin, repository: Repository<SmallSpell, FullSpell, SpellbookFilters>, uiEventListener: IUiEventListener): BaseSidePanel<SmallSpell, FullSpell, SpellbookFilters> {

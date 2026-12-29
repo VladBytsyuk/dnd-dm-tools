@@ -33,6 +33,18 @@ describe('html_link_listener', () => {
         }
     });
 
+    it('opens installed-pack links using their complete ID', async () => {
+        const onPackEntityClick = vi.fn(async () => {});
+        mockHtmlLinkListener.onPackEntityClick = onPackEntityClick;
+        const link = document.createElement('a');
+        link.setAttribute('href', 'dnd:library:spark');
+        mockNode.appendChild(link);
+        registerHtmlLinkListener(mockHtmlLinkListener)(mockNode);
+        dispatchLinkClick(link);
+        await resolveDndEntityLink(mockHtmlLinkListener, 'other:spark');
+        expect(onPackEntityClick.mock.calls).toEqual([['library:spark'], ['other:spark']]);
+    });
+
     it('should register click listeners for beasts', () => {
         const link = document.createElement('a');
         link.setAttribute('href', '/bestiary/goblin');

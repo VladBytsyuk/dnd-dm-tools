@@ -18,6 +18,7 @@ export class SpellBookSidePanel extends BaseSidePanel<SmallSpell, FullSpell, Spe
             { key: 'sources', label: 'Источник' },
             { key: 'levels', label: 'Уровни' },
             { key: 'schools', label: 'Школы' },
+            { key: 'classes', label: 'Классы' },
         ];
 
         return mount(BaseSidePanelUi, {

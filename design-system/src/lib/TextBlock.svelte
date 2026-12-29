@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isDndEntityLink } from "./entityLinks";
 	import "@fontsource/golos-text/400.css";
 	import "@fontsource/golos-text/700.css";
 	import "./table.css";
@@ -41,28 +42,13 @@
 		theme = "dark",
 	}: Props = $props();
 
-	const dndEntityPathPrefixes = [
-		"/bestiary/",
-		"/spells/",
-		"/screens/",
-		"/weapons/",
-		"/armors/",
-		"/backgrounds/",
-		"/feats/",
-		"/races/",
-		"/classes/",
-		"/character-sheets/",
-		"/items/magic/",
-		"/items/",
-	] as const;
-
 	function getInitialExpanded() {
 		return expanded;
 	}
 
 	let isExpanded = $state(getInitialExpanded());
 	let isCollapsible = $derived(Boolean(Icon && title));
-	let canOpenEntity = $derived(Boolean(entityUrl && onEntityLinkClick && dndEntityPathPrefixes.some(prefix => entityUrl.startsWith(prefix))));
+	let canOpenEntity = $derived(Boolean(entityUrl && onEntityLinkClick && isDndEntityLink(entityUrl)));
 	let isContentVisible = $derived(!isCollapsible || isExpanded || editable);
 	let decoratedHtml = $derived(decorateTables(sanitizeRichHtml(html ?? "")));
 
@@ -87,7 +73,7 @@
 		const href = link.getAttribute("href") ?? "";
 		const value = { href, label: link.textContent?.trim() ?? "" };
 
-		if (onEntityLinkClick && dndEntityPathPrefixes.some((prefix) => href.startsWith(prefix))) {
+		if (onEntityLinkClick && isDndEntityLink(href)) {
 			event.preventDefault();
 			void onEntityLinkClick(value);
 			return;

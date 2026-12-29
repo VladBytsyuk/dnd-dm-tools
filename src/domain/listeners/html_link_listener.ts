@@ -1,5 +1,8 @@
+import { entityIdSchema } from "../content-pack/schemas";
+
 // ---- public ----
 export interface HtmlLinkListener {
+	onPackEntityClick?: (id: string) => Promise<void>;
 	onMediaClick?: (url: string) => Promise<void>;
     onBeastClick: (url: string) => Promise<void>;
     onSpellClick: (url: string) => Promise<void>;
@@ -17,7 +20,7 @@ export interface HtmlLinkListener {
 }
 
 export const registerHtmlLinkListener = (htmlLinkListener: HtmlLinkListener) => (node: HTMLElement) => {
-    return addHtmlLinkListeners(getDndEntityLinkListeners(htmlLinkListener))(node);
+    return addHtmlLinkListeners(htmlLinkListener)(node);
 }
 
 export function resolveDndEntityLink(htmlLinkListener: HtmlLinkListener, url: string): Promise<void> | null {
@@ -29,6 +32,14 @@ export function getDndEntityLinkListener(
     htmlLinkListener: HtmlLinkListener,
     url: string,
 ): DndEntityLinkListener | null {
+    const id = url.startsWith("dnd:") ? url.slice(4) : url;
+    if (htmlLinkListener.onPackEntityClick && entityIdSchema.safeParse(id).success) {
+        return LinkListener(url, () => htmlLinkListener.onPackEntityClick!(id));
+    }
+    if (url.startsWith("dnd:") && id.startsWith("/")) {
+        const legacy = getDndEntityLinkListeners(htmlLinkListener).find(it => id.startsWith(it.href));
+        return legacy ? LinkListener(url, () => legacy.onClick(id)) : null;
+    }
     return getDndEntityLinkListeners(htmlLinkListener)
         .find(it => url.startsWith(it.href)) ?? null;
 }
@@ -40,6 +51,7 @@ export function getDndEntityLinkSelector(): string {
 
 // ---- private ---- 
 const DND_ENTITY_LINK_HREFS = [
+    'dnd:',
     '/bestiary/',
     '/spells/',
     '/screens/',
@@ -85,11 +97,11 @@ function getDndEntityLinkListeners(htmlLinkListener: HtmlLinkListener): DndEntit
     ];
 }
 
-const addHtmlLinkListeners = (linkListeners: DndEntityLinkListener[]) => (node: HTMLElement) => {
+const addHtmlLinkListeners = (htmlLinkListener: HtmlLinkListener) => (node: HTMLElement) => {
     const handleLinkClick = (e: MouseEvent) => {  
         const link = e.currentTarget as HTMLAnchorElement;
         const url = link.getAttribute('href')!;
-        const listener = linkListeners.find(it => url.startsWith(it.href));
+        const listener = getDndEntityLinkListener(htmlLinkListener, url);
         if (listener) {
             e.preventDefault();
             listener.onClick(url);

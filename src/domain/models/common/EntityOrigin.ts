@@ -13,7 +13,7 @@ export const ENTITY_KINDS = [
 ] as const;
 
 export type EntityKind = typeof ENTITY_KINDS[number];
-export type EntityOrigin = "remote" | "manual";
+export type EntityOrigin = "remote" | "manual" | "pack";
 
 export interface ItemSaveContext {
 	originalUrl?: string;

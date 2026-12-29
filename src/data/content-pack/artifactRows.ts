@@ -1,0 +1,18 @@
+import type { Database, SqlValue } from "sql.js";
+import type { ArtifactData } from "../../domain/content-pack/artifactSchema";
+const enc = new TextEncoder(), dec = new TextDecoder("utf-8", { ignoreBOM: true });
+const bind = (v: SqlValue): SqlValue => typeof v === "string" && v.includes("\0") ? enc.encode(v) : v;
+const rows = (db: Database, sql: string, values: SqlValue[]) => (db.exec(sql, values.map(bind))[0]?.values ?? []).map(row => row.map(v => v instanceof Uint8Array ? dec.decode(v) : v));
+export function writeArtifact(db: Database, packId: string, localId: string, d: ArtifactData): void {
+ const f:Record<string,SqlValue>={item_type:d.type.name,item_type_order:d.type.order??null,rarity_type:d.rarity.type,rarity_name:d.rarity.name,rarity_short:d.rarity.short,requires_attunement:d.customization===undefined?null:Number(d.customization),homebrew:d.homebrew===undefined?null:Number(d.homebrew),description:d.description,price_dmg:d.price.dmg,price_xge:d.price.xge,cost_dmg:d.cost?.dmg??null,cost_xge:d.cost?.xge??null,has_cost:Number(d.cost!==undefined),has_detail_type:Number(d.detailType!==undefined),has_images:Number(d.images!==undefined),has_options:Number(d.detailCustomization!==undefined)};
+ const keys=Object.keys(f), vals=Object.values(f); db.run(`INSERT INTO magic_items(pack_id,local_id,${keys.join(',')}) VALUES(?,?,${vals.map(v=>typeof v==='string'?'CAST(? AS TEXT)':'?').join(',')}) ON CONFLICT(pack_id,local_id) DO UPDATE SET ${keys.map(k=>`${k}=excluded.${k}`).join(',')}`,[packId,localId,...vals.map(bind)]);
+ db.run('DELETE FROM magic_item_detail_types WHERE pack_id=? AND local_id=?',[packId,localId]);
+ d.detailType?.forEach((v,i)=>db.run('INSERT INTO magic_item_detail_types VALUES(?,?,?,CAST(? AS TEXT),CAST(? AS TEXT))',[packId,localId,i,bind(v.name),bind(v.type)]));
+ db.run('DELETE FROM magic_item_options WHERE pack_id=? AND local_id=?',[packId,localId]);
+ d.detailCustomization?.forEach((v,i)=>db.run('INSERT INTO magic_item_options VALUES(?,?,?,CAST(? AS TEXT))',[packId,localId,i,bind(v)]));
+}
+export function readArtifact(db:Database, packId:string,localId:string):ArtifactData|undefined {
+ const k=[packId,localId]; const r=rows(db,`SELECT CAST(item_type AS BLOB),item_type_order,CAST(rarity_type AS BLOB),CAST(rarity_name AS BLOB),CAST(rarity_short AS BLOB),requires_attunement,homebrew,CAST(description AS BLOB),CAST(price_dmg AS BLOB),CAST(price_xge AS BLOB),CAST(cost_dmg AS BLOB),CAST(cost_xge AS BLOB),has_cost,has_detail_type,has_images,has_options FROM magic_items WHERE pack_id=? AND local_id=?`,k)[0]; if(!r)return;
+ const refs=rows(db,"SELECT role,ordinal,to_pack_id || ':' || to_local_id FROM entity_refs WHERE from_pack_id=? AND from_local_id=? AND role IN ('magic-item.base','magic-item.image') ORDER BY role,ordinal",k);
+ return {type:{name:String(r[0]),...(r[1]===null?{}:{order:Number(r[1])})},rarity:{type:String(r[2]),name:String(r[3]),short:String(r[4])},price:{dmg:r[8] as string|null,xge:r[9] as string|null},description:String(r[7]),...(r[5]===null?{}:{customization:Boolean(r[5])}),...(r[6]===null?{}:{homebrew:Boolean(r[6])}),...(r[12]?{cost:{dmg:r[10] as string|null,xge:r[11] as string|null}}:{}),...(r[13]?{detailType:rows(db,'SELECT position,CAST(name AS BLOB),CAST(type AS BLOB) FROM magic_item_detail_types WHERE pack_id=? AND local_id=? ORDER BY position',k).map(v=>({name:String(v[1]),type:String(v[2]),entityId:(refs.find(x=>x[0]==='magic-item.base'&&x[1]===v[0])?.[2] as string|undefined)??null}))}:{}),...(r[14]?{images:refs.filter(v=>v[0]==='magic-item.image').map(v=>String(v[2]))}:{}),...(r[15]?{detailCustomization:rows(db,'SELECT CAST(description AS BLOB) FROM magic_item_options WHERE pack_id=? AND local_id=? ORDER BY position',k).map(v=>String(v[0]))}:{})};
+}

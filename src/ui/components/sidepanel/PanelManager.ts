@@ -16,6 +16,8 @@ import { sortPanelResultsBySearchRelevance } from "./OmniSearchRanking";
 import { PanelSessionCache } from "./PanelSessionCache";
 import { detachLegacyPanelViews } from "./LegacyPanelViews";
 import type { MediaPlaybackService } from "src/data/services/MediaPlaybackService";
+import { getContentPackService } from "../content-pack/serviceRegistry";
+import { entityIdSchema } from "src/domain/content-pack/schemas";
 
 export const OMNI_VIEW_ID = "dnd-dm-tools-omni";
 const OMNI_ICON_ID = "dnd-dm-tools-omni";
@@ -89,17 +91,12 @@ export class PanelManager {
 	setMusicVolume(volume: number): Promise<void> { return this.plugin.updateMedia((media) => { media.musicVolume = volume; }); }
 
 	private isPanelAvailable(key: PanelKey): boolean {
-		return key !== "classes";
+		return true;
 	}
 
 	getVisibleWorkspace(): AssistantWorkspaceState {
 		const workspace = createAssistantWorkspaceSnapshot(this.getWorkspace());
 		for (const tile of workspace.tiles) {
-			const index = tile.tabs.indexOf("classes");
-			if (index >= 0) {
-				tile.tabs.splice(index, 1);
-				if (tile.activeTab === "classes") tile.activeTab = tile.tabs[Math.min(index, tile.tabs.length - 1)] ?? null;
-			}
 			const trackerIndex = tile.tabs.indexOf("initiative-tracker");
 			if (trackerIndex > 0) {
 				tile.tabs.splice(trackerIndex, 1);
@@ -138,6 +135,17 @@ export class PanelManager {
 	}
 
 	async resolveEntity(url: string): Promise<PanelSearchResult | null> {
+		if (entityIdSchema.safeParse(url).success) {
+			const entity = (await getContentPackService(this.plugin)).getVisible(url)?.entity;
+			const panelKey = entity?.kind === "spell" ? "spellbook" : entity?.kind === "feat" ? "feats" : entity?.kind === "equipment" ? "equipment"
+				: entity?.kind === "weapon" ? "arsenal" : entity?.kind === "armor" ? "armory" : entity?.kind === "class" || entity?.kind === "subclass" ? "classes"
+				: entity?.kind === "monster" ? "bestiary" : entity?.kind === "background" ? "backgrounds"
+				: entity?.kind === "magic-item" ? "artifactory" : entity?.kind === "race" || entity?.kind === "subrace" ? "races"
+				: entity?.kind === "rule" || entity?.kind === "rule-group" || entity?.kind === "condition" ? "dm-screen" : undefined;
+			if (!panelKey) return null;
+			const item = await this.panels.get(panelKey)?.resolveItem(url);
+			return item ? { panelKey, url: item.url, title: item.name.rus || item.name.eng, subtitle: "", item } : null;
+		}
 		const prefixes: [string, PanelKey][] = [["/items/magic/", "artifactory"], ["/items/", "equipment"], ["/bestiary/", "bestiary"], ["/spells/", "spellbook"], ["/weapons/", "arsenal"], ["/armors/", "armory"], ["/backgrounds/", "backgrounds"], ["/feats/", "feats"], ["/races/", "races"], ["/classes/", "classes"], ["/screens/", "dm-screen"], ["/character-sheets/", "character-sheets"], ["/track/", "player"], ["/playlist/", "player"], ["/scene/", "adventures"], ["/adventure/", "adventures"]];
 		const panelKey = prefixes.find(([prefix]) => url.startsWith(prefix))?.[1];
 		if (!panelKey || !this.isPanelAvailable(panelKey)) return null;
@@ -155,6 +163,15 @@ export class PanelManager {
 			result.status === "fulfilled" ? result.value : []
 		);
 		return sortPanelResultsBySearchRelevance(combined, normalized);
+	}
+
+	subscribeCatalog(listener: () => void): () => void {
+		let active = true;
+		let unsubscribe: (() => void) | undefined;
+		void getContentPackService(this.plugin).then(service => {
+			if (active) unsubscribe = service.subscribe(listener);
+		}).catch(console.error);
+		return () => { active = false; unsubscribe?.(); };
 	}
 
 	async openSearchResult(result: PanelSearchResult): Promise<void> {
@@ -260,6 +277,7 @@ class AssistantItemView extends ItemView {
 				mediaPlayback: this.manager.getMediaPlayback(),
 				onMusicVolumeChange: (volume: number) => this.manager.setMusicVolume(volume),
 				search: (query: string) => this.manager.search(query),
+				subscribeCatalog: (listener: () => void) => this.manager.subscribeCatalog(listener),
 				openResult: (result: PanelSearchResult) => this.manager.openSearchResult(result),
 				mountPanel: (key: PanelKey, element: Element) => this.manager.mountPanel(key, element),
 				discardPanel: (key: PanelKey) => this.manager.discardPanel(key),

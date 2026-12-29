@@ -6,6 +6,7 @@ export interface Source {
         shortName: string;
     };
     homebrew?: boolean;
+    pages?: string;
 }
 
 export function EmptySource(): Source {

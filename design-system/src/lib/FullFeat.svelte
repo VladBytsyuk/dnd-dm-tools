@@ -10,6 +10,7 @@
 		onCopyText?: (text: string) => void;
 		onEntityLinkClick?: (link: FullFeatEntityLink) => void | Promise<void>;
 		editable?: boolean;
+		packMarkdown?: boolean;
 		theme?: "dark" | "light";
 	};
 
@@ -19,6 +20,7 @@
 		onCopyText,
 		onEntityLinkClick,
 		editable = false,
+		packMarkdown = false,
 		theme = "dark",
 	}: Props = $props();
 
@@ -61,7 +63,7 @@
 		{theme}
 	/>
 
-	{#if feat.description.html || editable}
+	{#if editable || (!packMarkdown && feat.description.html)}
 		<TextBlock
 			bind:html={feat.description.html}
 			expanded={true}

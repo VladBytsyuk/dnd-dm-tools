@@ -20,6 +20,7 @@
 		onCopyText?: (text: string) => void;
 		onEntityLinkClick?: (link: FullBackgroundEntityLink) => void | Promise<void>;
 		editable?: boolean;
+		packMarkdown?: boolean;
 		theme?: "dark" | "light";
 	};
 
@@ -29,6 +30,7 @@
 		onCopyText,
 		onEntityLinkClick,
 		editable = false,
+		packMarkdown = false,
 		theme = "dark",
 	}: Props = $props();
 
@@ -55,7 +57,7 @@
 			});
 		}
 
-		if (background.skills.length > 0 || editable) {
+		if (!packMarkdown && (background.skills.length > 0 || editable)) {
 			items.push({
 				text: background.skills.join(", "),
 				icon: BicepsFlexed,
@@ -65,7 +67,7 @@
 			});
 		}
 
-		if (background.toolOwnership.html.trim() || editable) {
+		if (editable || (!packMarkdown && background.toolOwnership.html.trim())) {
 			items.push({
 				html: background.toolOwnership.html,
 				icon: Wrench,
@@ -163,7 +165,7 @@
 		<ChipsList {chips} {editable} showAddButton={false} {theme} />
 	{/if}
 
-	{#if background.equipments.length > 0 || editable}
+	{#if !packMarkdown && (editable || background.equipments.length > 0)}
 		<FilledTextBlock
 			html={equipmentHtml}
 			expanded={true}
@@ -176,7 +178,7 @@
 		/>
 	{/if}
 
-	{#if hasAssociatedHtml}
+	{#if hasAssociatedHtml && (!packMarkdown || editable)}
 		<TextBlock
 			title="Описание"
 			bind:html={background.associatedHtml!.html}
@@ -186,7 +188,7 @@
 			{editable}
 			{theme}
 		/>
-	{:else if background.description.html || editable}
+	{:else if editable || (!packMarkdown && background.description.html)}
 		<TextBlock
 			title="Описание"
 			bind:html={background.description.html}
@@ -198,7 +200,7 @@
 		/>
 	{/if}
 
-	{#if background.skillName || background.skillDescription?.html || editable}
+	{#if editable || (!packMarkdown && (background.skillName || background.skillDescription?.html))}
 		<TextBlock
 			bind:title={() => background.skillName || "Особенность", (value) => { background.skillName = value; }}
 			html={background.skillDescription?.html ?? ""}
@@ -211,7 +213,7 @@
 		/>
 	{/if}
 
-	{#if hasPersonalization || editable}
+	{#if editable || (!packMarkdown && hasPersonalization)}
 		<TextBlock
 			title="Персонализация"
 			html={background.personalization?.html ?? ""}
@@ -224,7 +226,7 @@
 		/>
 	{/if}
 
-	{#each background.personalizationTables ?? [] as table}
+	{#each packMarkdown ? [] : background.personalizationTables ?? [] as table}
 		<section class="table-section">
 			<h2>{table.name}</h2>
 			<div class="table-scroll">

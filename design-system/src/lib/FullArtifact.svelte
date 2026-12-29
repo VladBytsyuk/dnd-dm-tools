@@ -15,6 +15,7 @@
 		onEntityLinkClick?: (link: FullArtifactEntityLink) => void | Promise<void>;
 		onImageRequested?: (image: string) => Promise<string>;
 		editable?: boolean;
+		packMarkdown?: boolean;
 		theme?: "dark" | "light";
 	};
 
@@ -25,6 +26,7 @@
 		onEntityLinkClick,
 		onImageRequested,
 		editable = false,
+		packMarkdown = false,
 		theme = "dark",
 	}: Props = $props();
 
@@ -156,7 +158,7 @@
 		{/if}
 	</div>
 
-	{#if editable || artifact.description.html}
+	{#if editable || (!packMarkdown && artifact.description.html)}
 		<TextBlock
 			bind:html={artifact.description.html}
 			expanded={true}

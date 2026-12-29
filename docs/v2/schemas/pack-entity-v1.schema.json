@@ -14,7 +14,49 @@
       "$ref": "#/$defs/__schema10"
     },
     {
-      "$ref": "#/$defs/__schema11"
+      "$ref": "#/$defs/__schema12"
+    },
+    {
+      "$ref": "#/$defs/__schema13"
+    },
+    {
+      "$ref": "#/$defs/__schema16"
+    },
+    {
+      "$ref": "#/$defs/__schema27"
+    },
+    {
+      "$ref": "#/$defs/__schema28"
+    },
+    {
+      "$ref": "#/$defs/__schema34"
+    },
+    {
+      "$ref": "#/$defs/__schema35"
+    },
+    {
+      "$ref": "#/$defs/__schema39"
+    },
+    {
+      "$ref": "#/$defs/__schema40"
+    },
+    {
+      "$ref": "#/$defs/__schema41"
+    },
+    {
+      "$ref": "#/$defs/__schema42"
+    },
+    {
+      "$ref": "#/$defs/__schema43"
+    },
+    {
+      "$ref": "#/$defs/__schema44"
+    },
+    {
+      "$ref": "#/$defs/__schema45"
+    },
+    {
+      "$ref": "#/$defs/__schema46"
     }
   ],
   "title": "D&D DM Tools pack entity v1",
@@ -217,6 +259,1581 @@
         },
         "kind": {
           "type": "string",
+          "const": "feat"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "requirements": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "homebrew": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "requirements",
+            "description"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema9": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "equipment"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "price": {
+              "type": "string"
+            },
+            "weight": {
+              "type": "number"
+            },
+            "description": {
+              "type": "string"
+            },
+            "categories": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "homebrew": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "description",
+            "categories"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema10": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "weapon"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "$ref": "#/$defs/__schema11"
+            },
+            "damage": {
+              "type": "object",
+              "properties": {
+                "dice": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false
+            },
+            "price": {
+              "type": "string"
+            },
+            "weight": {
+              "type": "number"
+            },
+            "homebrew": {
+              "type": "boolean"
+            },
+            "mastery2024": {
+              "type": "string"
+            },
+            "special": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "properties": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "entityId": {
+                    "$ref": "#/$defs/__schema1"
+                  },
+                  "distance": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "description"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "type",
+            "damage",
+            "price",
+            "weight",
+            "properties"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema11": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "order": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "__schema12": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "armor"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "$ref": "#/$defs/__schema11"
+            },
+            "armorClass": {
+              "type": "string"
+            },
+            "price": {
+              "type": "string"
+            },
+            "weight": {
+              "type": "number"
+            },
+            "description": {
+              "type": "string"
+            },
+            "disadvantage": {
+              "type": "boolean"
+            },
+            "requirement": {
+              "type": "number"
+            },
+            "duration": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "armorClass",
+            "price",
+            "weight",
+            "description",
+            "duration"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema13": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "magic-item"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "order": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "price": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "rarity": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "short": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "name",
+                "short"
+              ],
+              "additionalProperties": false
+            },
+            "customization": {
+              "type": "boolean"
+            },
+            "homebrew": {
+              "type": "boolean"
+            },
+            "description": {
+              "type": "string"
+            },
+            "detailType": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "entityId": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema15"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "type",
+                  "entityId"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "cost": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema15"
+              }
+            },
+            "detailCustomization": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "price",
+            "rarity",
+            "description"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema14": {
+      "type": "object",
+      "properties": {
+        "dmg": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "xge": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "dmg",
+        "xge"
+      ],
+      "additionalProperties": false
+    },
+    "__schema15": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,79}:[a-z0-9][a-z0-9._-]{0,95}(?![\\s\\S])"
+    },
+    "__schema16": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "race"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "$ref": "#/$defs/__schema17"
+            },
+            "group": {
+              "$ref": "#/$defs/__schema18"
+            },
+            "imageId": {
+              "$ref": "#/$defs/__schema19"
+            },
+            "abilities": {
+              "$ref": "#/$defs/__schema21"
+            },
+            "size": {
+              "$ref": "#/$defs/__schema22"
+            },
+            "description": {
+              "$ref": "#/$defs/__schema23"
+            },
+            "speed": {
+              "$ref": "#/$defs/__schema24"
+            },
+            "skills": {
+              "$ref": "#/$defs/__schema25"
+            },
+            "additionalSections": {
+              "$ref": "#/$defs/__schema26"
+            }
+          },
+          "required": [
+            "type",
+            "abilities",
+            "size",
+            "description",
+            "speed",
+            "skills"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema17": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "order": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "__schema18": {
+      "$ref": "#/$defs/__schema17"
+    },
+    "__schema19": {
+      "$ref": "#/$defs/__schema20"
+    },
+    "__schema20": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,79}:[a-z0-9][a-z0-9._-]{0,95}(?![\\s\\S])"
+    },
+    "__schema21": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "shortName": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "shortName",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "__schema22": {
+      "type": "string"
+    },
+    "__schema23": {
+      "type": "string"
+    },
+    "__schema24": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          },
+          "additional": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "__schema25": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "__schema26": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "markdown": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "markdown"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "__schema27": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "subrace"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "$ref": "#/$defs/__schema17"
+            },
+            "group": {
+              "$ref": "#/$defs/__schema18"
+            },
+            "imageId": {
+              "$ref": "#/$defs/__schema19"
+            },
+            "abilities": {
+              "$ref": "#/$defs/__schema21"
+            },
+            "size": {
+              "$ref": "#/$defs/__schema22"
+            },
+            "description": {
+              "$ref": "#/$defs/__schema23"
+            },
+            "speed": {
+              "$ref": "#/$defs/__schema24"
+            },
+            "skills": {
+              "$ref": "#/$defs/__schema25"
+            },
+            "additionalSections": {
+              "$ref": "#/$defs/__schema26"
+            },
+            "parentId": {
+              "$ref": "#/$defs/__schema20"
+            }
+          },
+          "required": [
+            "type",
+            "abilities",
+            "size",
+            "description",
+            "speed",
+            "skills",
+            "parentId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema28": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "monster"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "order": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "challengeRating": {
+              "type": "string"
+            },
+            "size": {
+              "type": "object",
+              "properties": {
+                "rus": {
+                  "type": "string"
+                },
+                "eng": {
+                  "type": "string"
+                },
+                "cell": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "rus",
+                "eng",
+                "cell"
+              ],
+              "additionalProperties": false
+            },
+            "experience": {
+              "type": "number"
+            },
+            "proficiencyBonus": {
+              "type": "string"
+            },
+            "alignment": {
+              "type": "string"
+            },
+            "armorClass": {
+              "type": "number"
+            },
+            "armors": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "entityId": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema29"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "type",
+                  "entityId"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "hits": {
+              "type": "object",
+              "properties": {
+                "average": {
+                  "type": "number"
+                },
+                "formula": {
+                  "type": "string"
+                },
+                "sign": {
+                  "type": "string"
+                },
+                "bonus": {
+                  "type": "number"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "average"
+              ],
+              "additionalProperties": false
+            },
+            "speed": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "number"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "additional": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "ability": {
+              "type": "object",
+              "properties": {
+                "str": {
+                  "type": "number"
+                },
+                "dex": {
+                  "type": "number"
+                },
+                "con": {
+                  "type": "number"
+                },
+                "int": {
+                  "type": "number"
+                },
+                "wiz": {
+                  "type": "number"
+                },
+                "cha": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "str",
+                "dex",
+                "con",
+                "int",
+                "wiz",
+                "cha"
+              ],
+              "additionalProperties": false
+            },
+            "savingThrows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "shortName": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "name",
+                  "shortName",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "skills": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema30"
+              }
+            },
+            "damageVulnerabilities": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "damageResistances": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "damageImmunities": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "conditionImmunities": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "senses": {
+              "type": "object",
+              "properties": {
+                "passivePerception": {
+                  "type": "string"
+                },
+                "senses": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "passivePerception"
+              ],
+              "additionalProperties": false
+            },
+            "languages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "feats": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema30"
+              }
+            },
+            "actions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema32"
+              }
+            },
+            "bonusActions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema32"
+              }
+            },
+            "reactions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema32"
+              }
+            },
+            "legendary": {
+              "$ref": "#/$defs/__schema33"
+            },
+            "mythic": {
+              "$ref": "#/$defs/__schema33"
+            },
+            "lair": {
+              "type": "object",
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "action": {
+                  "type": "string"
+                },
+                "effect": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "description",
+                "action",
+                "effect"
+              ],
+              "additionalProperties": false
+            },
+            "description": {
+              "type": "string"
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "description"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "environment": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema29"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "challengeRating",
+            "images"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema29": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,79}:[a-z0-9][a-z0-9._-]{0,95}(?![\\s\\S])"
+    },
+    "__schema30": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/__schema31"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "__schema31": {
+      "type": [
+        "string",
+        "number"
+      ]
+    },
+    "__schema32": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/__schema31"
+        },
+        "entityId": {
+          "$ref": "#/$defs/__schema29"
+        },
+        "weaponId": {
+          "$ref": "#/$defs/__schema29"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "__schema33": {
+      "type": "object",
+      "properties": {
+        "list": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema30"
+          }
+        },
+        "count": {
+          "type": "number"
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "list",
+        "count",
+        "description"
+      ],
+      "additionalProperties": false
+    },
+    "__schema34": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "background"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "skills": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "equipments": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "toolOwnership": {
+              "type": "string"
+            },
+            "startGold": {
+              "type": "number"
+            },
+            "description": {
+              "type": "string"
+            },
+            "homebrew": {
+              "type": "boolean"
+            },
+            "language": {
+              "type": "string"
+            },
+            "skillName": {
+              "type": "string"
+            },
+            "skillDescription": {
+              "type": "string"
+            },
+            "personalization": {
+              "type": "string"
+            },
+            "associatedMarkdown": {
+              "type": "string"
+            },
+            "personalizationTables": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "formula": {
+                    "type": "string"
+                  },
+                  "thead": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "tbody": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "type",
+                  "name",
+                  "formula",
+                  "thead",
+                  "tbody"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "skills",
+            "equipments",
+            "toolOwnership",
+            "startGold",
+            "description"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema35": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "class"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "dice": {
+              "$ref": "#/$defs/__schema36"
+            },
+            "content": {
+              "$ref": "#/$defs/__schema37"
+            },
+            "progression": {
+              "$ref": "#/$defs/__schema38"
+            }
+          },
+          "required": [
+            "dice"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema36": {
+      "type": "string"
+    },
+    "__schema37": {
+      "type": "string"
+    },
+    "__schema38": {
+      "type": "object",
+      "properties": {
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "prefix": {
+                "type": "string"
+              },
+              "suffix": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "levels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "level": {
+                "type": "number"
+              },
+              "proficiencyBonus": {
+                "type": "number"
+              },
+              "features": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "values": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "level",
+              "proficiencyBonus"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "columns",
+        "levels"
+      ],
+      "additionalProperties": false
+    },
+    "__schema39": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "subclass"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "dice": {
+              "$ref": "#/$defs/__schema36"
+            },
+            "content": {
+              "$ref": "#/$defs/__schema37"
+            },
+            "progression": {
+              "$ref": "#/$defs/__schema38"
+            },
+            "parentId": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,79}:[a-z0-9][a-z0-9._-]{0,95}(?![\\s\\S])"
+            },
+            "archetypeType": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "order": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name",
+                "order"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "dice",
+            "parentId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema40": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "rule-group"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "order": {
+              "type": "number"
+            },
+            "description": {
+              "type": "string"
+            },
+            "parentId": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "group": {
+              "type": "string"
+            },
+            "icon": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "order"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema41": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "rule"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "order": {
+              "type": "number"
+            },
+            "description": {
+              "type": "string"
+            },
+            "groupId": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "group": {
+              "type": "string"
+            },
+            "icon": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "order"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema42": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "condition"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "order": {
+              "type": "number"
+            },
+            "description": {
+              "type": "string"
+            },
+            "groupId": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "group": {
+              "type": "string"
+            },
+            "icon": {
+              "type": "string"
+            },
+            "code": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "order"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema43": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
           "const": "scene"
         },
         "data": {
@@ -256,7 +1873,7 @@
       ],
       "additionalProperties": false
     },
-    "__schema9": {
+    "__schema44": {
       "type": "object",
       "properties": {
         "entityId": {
@@ -293,7 +1910,7 @@
       ],
       "additionalProperties": false
     },
-    "__schema10": {
+    "__schema45": {
       "type": "object",
       "properties": {
         "entityId": {
@@ -339,7 +1956,7 @@
       ],
       "additionalProperties": false
     },
-    "__schema11": {
+    "__schema46": {
       "type": "object",
       "properties": {
         "entityId": {

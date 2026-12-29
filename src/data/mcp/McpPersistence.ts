@@ -5,6 +5,17 @@ import { MCP_REFERENCE_KINDS, type McpReferenceKind } from "./McpEntitySchemas";
 import * as factories from "src/data/repositories/factories";
 import type { TtgService } from "src/data/services/TtgService";
 import { loadMediaState, type MediaState } from "src/domain/models/media/MediaState";
+import { McpOperationsDao } from "src/data/database/McpOperationsDao";
+import type { ContentPackService } from "src/data/content-pack/service";
+import { PackBestiaryRepository } from "src/data/repositories/PackBestiaryRepository";
+import { PackSpellbookRepository } from "src/data/repositories/PackSpellbookRepository";
+import { PackWeaponRepository } from "src/data/repositories/PackWeaponRepository";
+import { PackArmorRepository } from "src/data/repositories/PackArmorRepository";
+import { PackEquipmentRepository } from "src/data/repositories/PackEquipmentRepository";
+import { PackArtifactRepository } from "src/data/repositories/PackArtifactRepository";
+import { PackBackgroundRepository } from "src/data/repositories/PackBackgroundRepository";
+import { PackFeatRepository } from "src/data/repositories/PackFeatRepository";
+import { PackRaceRepository } from "src/data/repositories/PackRaceRepository";
 
 const repositoryFactories = {
 	bestiary: factories.createBestiaryRepository, spellbook: factories.createSpellbookRepository,
@@ -17,14 +28,65 @@ const repositoryFactories = {
 export function createMcpPersistence(database: DB, dependencies: McpEntitiesDependencies,
 	publishMedia: (state: MediaState) => void,
 	serializeMedia: <T>(callback: () => Promise<T>) => Promise<T> = callback => callback(),
+	getPackService?: () => Promise<ContentPackService>,
 ): Pick<McpEntitiesDependencies, "atomic" | "operations"> {
 	return {
 		operations: {
-			get: id => database.mcpOperationsDao.get(id),
-			list: (offset, limit) => database.mcpOperationsDao.list(offset, limit),
-			save: operation => database.transaction(async () => database.mcpOperationsDao.save(operation)),
+			get: async id => {
+				const service = await getPackService?.();
+				return service?.readSnapshot(db => db.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mcp_operations'").length ? new McpOperationsDao(db).get(id) : null) ?? database.mcpOperationsDao.get(id);
+			},
+			list: async (offset, limit) => {
+				const service = await getPackService?.();
+				const all = (dao: McpOperationsDao) => { const items = []; let offset = 0; while (true) { const page = dao.list(offset, 500); items.push(...page.items); offset += page.items.length; if (offset >= page.total || !page.items.length) return items; } };
+				const legacy = all(database.mcpOperationsDao);
+				const current = service?.readSnapshot(db => db.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mcp_operations'").length ? all(new McpOperationsDao(db)) : []) ?? [];
+				const items = [...new Map([...legacy, ...current].map(item => [item.operationId, item])).values()].sort((a, b) => b.createdAt - a.createdAt || b.operationId.localeCompare(a.operationId));
+				return { items: items.slice(offset, offset + limit), total: items.length };
+			},
+			save: async operation => {
+				const service = await getPackService?.();
+				const inPack = service?.readSnapshot(db => db.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mcp_operations'").length ? !!new McpOperationsDao(db).get(operation.operationId) : false);
+				if (service && inPack) await service.atomic(async (_scope, db) => { new McpOperationsDao(db).save(operation); });
+				else await database.transaction(async () => database.mcpOperationsDao.save(operation));
+			},
 		},
-		atomic: <T>(callback: (scope: McpEntitiesDependencies) => Promise<T>) => serializeMedia(async (): Promise<T> => {
+		atomic: <T>(callback: (scope: McpEntitiesDependencies) => Promise<T>, kinds = []) => serializeMedia(async (): Promise<T> => {
+			const reference = kinds.some(kind => (MCP_REFERENCE_KINDS as readonly string[]).includes(kind));
+			if (getPackService && reference) {
+				if (kinds.some(kind => !(MCP_REFERENCE_KINDS as readonly string[]).includes(kind))) throw new McpError("unavailable", "Нельзя объединять изменения справочников и медиатеки в одной операции.");
+				const service = await getPackService();
+				return service.atomic(async (scoped, candidate) => {
+					const get = async () => scoped;
+					const repositories = { bestiary: new PackBestiaryRepository(get), spellbook: new PackSpellbookRepository(get), arsenal: new PackWeaponRepository(get), armory: new PackArmorRepository(get), equipment: new PackEquipmentRepository(get), artifactory: new PackArtifactRepository(get), backgrounds: new PackBackgroundRepository(get), feats: new PackFeatRepository(get), races: new PackRaceRepository(get) } as unknown as Record<McpReferenceKind, McpRepository>;
+					for (const repository of Object.values(repositories)) {
+						const put = repository.putItem.bind(repository);
+						repository.putItem = async (item, context) => {
+							await context?.beforeWrite?.();
+							if (repository === repositories.races) {
+								const value = item as unknown as { url: string; subraces?: unknown[] };
+								const previous = context?.originalUrl ? await repository.getFullItemByUrl(context.originalUrl) as unknown as { subraces?: unknown[] } | null : null;
+								if (JSON.stringify(value.subraces ?? []) !== JSON.stringify(previous?.subraces ?? [])) throw new McpError("unavailable", "Изменение вложенных подрас через MCP пока недоступно; редактируйте подрасы отдельно.");
+							}
+							return put(item, context);
+						};
+					}
+					const journal = new McpOperationsDao(candidate); journal.initialize();
+					return callback({ ...dependencies, repositories, atomic: undefined, readBarrier: undefined,
+						operations: { get: id => journal.get(id) ?? database.mcpOperationsDao.get(id), list: (offset, limit) => journal.list(offset, limit), save: operation => journal.save(operation) },
+						removeEntity: async (kind, url) => { const repo = repositories[kind] as McpRepository & { deleteItem(url: string): Promise<boolean> }; if (!await repo.deleteItem(url)) throw new McpError("save_failed", "Не удалось отменить создание записи."); },
+						assertRemovable: async (kind, data, affected) => {
+							await dependencies.assertRemovable?.(kind, data, affected);
+							const entity = scoped.getVisible(String(data.url))?.entity;
+							if (entity && scoped.favoriteIds(entity.kind).includes(String(data.url))) throw new McpError("dependency", "Запись добавлена в избранное.");
+							for (const small of await database.characterSheetDao.readAllItems(null, null)) {
+								const record = await database.characterSheetDao.readFullItemByUrl(small.url);
+								if (hasEntityReference(record, String(data.url))) throw new McpError("dependency", "Запись используется в листе персонажа.");
+							}
+						},
+					});
+				});
+			}
 			let result!: T;
 			let published: MediaState | undefined;
 			await database.transaction(async () => {

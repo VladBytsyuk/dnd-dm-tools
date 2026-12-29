@@ -1,5 +1,6 @@
 import { z } from "zod/v4";
 import { normalizeMonsterForEditing, type FullMonster } from "src/domain/models/monster/FullMonster";
+import { entityIdSchema } from "src/domain/content-pack/schemas";
 
 export const MCP_REFERENCE_KINDS = ["bestiary", "spellbook", "arsenal", "armory", "equipment", "artifactory", "backgrounds", "feats", "races"] as const;
 export const MCP_MEDIA_KINDS = ["adventure", "scene", "track", "playlist"] as const;
@@ -13,18 +14,19 @@ export const MCP_ENTITY_URL_PREFIXES: Record<McpEntityKind, string> = {
 };
 function entityUrl(kind: McpEntityKind) {
 	const prefix = MCP_ENTITY_URL_PREFIXES[kind];
-	return z.string().regex(new RegExp(`^${prefix}${kind === "equipment" ? "(?!magic/)" : ""}[^\\s?#\\\\]+$`), `Используйте относительный URL вида ${prefix}идентификатор.`)
+	const legacy = z.string().regex(new RegExp(`^${prefix}${kind === "equipment" ? "(?!magic/)" : ""}[^\\s?#\\\\]+$`), `Используйте относительный URL вида ${prefix}идентификатор.`)
 		.refine((value) => !value.split("/").some((part) => part === "." || part === ".."), "URL не должен содержать переходы между каталогами.");
+	return (MCP_REFERENCE_KINDS as readonly string[]).includes(kind) ? z.union([legacy, entityIdSchema]) : legacy;
 }
 
 const text = z.string();
 const number = z.number().finite();
 const strings = z.array(text);
 const name = z.strictObject({ rus: text, eng: text });
-const source = z.strictObject({ shortName: text, name: text, group: z.strictObject({ name: text, shortName: text }), homebrew: z.boolean().optional() });
+const source = z.strictObject({ shortName: text, name: text, group: z.strictObject({ name: text, shortName: text }), homebrew: z.boolean().optional(), pages: text.optional() });
 const referenceSource = source;
 const type = z.strictObject({ name: text, order: number.optional() });
-const base = { name, url: text.trim().min(1), source: referenceSource, origin: z.enum(["remote", "manual"]).optional() };
+const base = { name, url: text.trim().min(1), source: referenceSource, origin: z.enum(["remote", "manual", "pack"]).optional(), packRevision: text.optional(), packRuleset: z.enum(["2014", "2024"]).optional() };
 const speed = z.strictObject({ value: number.optional(), name: text.optional(), additional: text.optional() });
 const tag = z.strictObject({ name: text, description: text });
 const namedValue = z.strictObject({ name: text, value: z.union([text, number]) });
@@ -32,7 +34,7 @@ const action = namedValue.extend({ entityUrl: text.optional(), weaponUrl: text.o
 const legendary = z.strictObject({ list: z.array(namedValue), count: number, description: text });
 const price = z.strictObject({ dmg: text.nullable(), xge: text.nullable() });
 const raceBase = z.strictObject({ ...base, url: entityUrl("races"), abilities: z.array(z.strictObject({ key: text, name: text, shortName: text, value: number })),
-	type, image: text.optional(), group: type.optional(), description: text, size: text, speed: z.array(speed), skills: z.array(tag),
+	type, image: text.optional(), imageId: text.optional(), parentId: text.optional(), group: type.optional(), description: text, size: text, speed: z.array(speed), skills: z.array(tag),
 	additionalSections: z.array(z.strictObject({ title: text, html: text })).optional() });
 type RacePayload = z.infer<typeof raceBase> & { subraces?: RacePayload[] };
 const race: z.ZodType<RacePayload> = raceBase.extend({ subraces: z.lazy(() => z.array(race)).optional() });
@@ -58,7 +60,7 @@ export const mcpEntitySchemas = {
 		classes: z.array(z.strictObject({ name: text, url: text, icon: text.optional(), class: text.optional() })).optional(),
 		subclasses: z.array(z.strictObject({ name: text, url: text, icon: text.optional(), class: text.optional() })).optional(), description: text, upper: text.optional() }),
 	arsenal: z.strictObject({ ...base, url: entityUrl("arsenal"), type, damage: z.strictObject({ dice: text.optional(), type: text }), price: text, homebrew: z.boolean().optional(), weight: number,
-		special: text.optional(), description: text.optional(), properties: z.array(z.strictObject({ name: text, url: text, distance: text.optional(), description: text })) }),
+		special: text.optional(), description: text.optional(), mastery2024: text.optional(), properties: z.array(z.strictObject({ name: text, url: text, distance: text.optional(), description: text })) }),
 	armory: z.strictObject({ ...base, url: entityUrl("armory"), type, armorClass: text, price: text, weight: number, description: text, disadvantage: z.boolean().optional(), requirement: number.optional(), duration: text }),
 	equipment: z.strictObject({ ...base, url: entityUrl("equipment"), homebrew: z.boolean().optional(), price: text.optional(), weight: number.optional(), description: text, categories: strings }),
 	artifactory: z.strictObject({ ...base, url: entityUrl("artifactory"), type, price, rarity: z.strictObject({ type: text, name: text, short: text }), customization: z.boolean().optional(), homebrew: z.boolean().optional(), description: text,

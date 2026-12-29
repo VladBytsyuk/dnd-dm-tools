@@ -189,19 +189,19 @@ export function toFullViewModel(kind: PanelKey, item: Entity): FullViewModel {
 		} as FullStatblockViewModel;
 		case "spellbook": return {
 			...names, level: item.level ?? 0, school: item.school ?? "", additionalType: item.additionalType,
-			components: mapSpellComponents(item.components),
+			components: mapSpellComponents(item.components, item.origin === "pack"),
 			source, concentration: item.concentration, ritual: item.ritual, range: item.range ?? "", duration: item.duration ?? "", time: item.time ?? "",
-			classes: classLinks(item.classes), subclasses: classLinks(item.subclasses), description: { html: item.description ?? "" },
-			higherLevels: { html: item.upper ?? "" },
+			classes: item.origin === "pack" && item.classes === undefined ? undefined : classLinks(item.classes), subclasses: item.origin === "pack" && item.subclasses === undefined ? undefined : classLinks(item.subclasses), description: { html: item.description ?? "" },
+			higherLevels: item.origin === "pack" && item.upper === undefined ? undefined : { html: item.upper ?? "" },
 		} as FullSpellViewModel;
-		case "arsenal": return { ...names, weaponType: typeName(item.type), damage: damageText(item.damage), price: item.price ?? "", weight: String(item.weight ?? ""), source, properties: (item.properties ?? []).map((p: Entity) => ({ name: p.name, url: p.url, distance: p.distance, description: p.description ? { html: p.description } : undefined })), description: item.description ? { html: item.description } : undefined, special: item.special ? { html: item.special } : undefined } as FullWeaponViewModel;
+		case "arsenal": return { ...names, weaponType: typeName(item.type), damage: damageText(item.damage), price: item.price ?? "", weight: String(item.weight ?? ""), source, homebrew: item.homebrew, properties: (item.properties ?? []).map((p: Entity) => ({ name: p.name, url: p.url, distance: p.distance, description: p.description ? { html: p.description } : undefined })), description: item.description ? { html: item.description } : undefined, special: item.special ? { html: item.special } : undefined } as FullWeaponViewModel;
 		case "armory": { const [donningTime, doffingTime] = splitArmorDuration(item.duration ?? ""); return { ...names, armorType: typeName(item.type), armorClass: item.armorClass ?? "", price: item.price ?? "", weight: String(item.weight ?? ""), source, stealthDisadvantage: item.disadvantage, strengthRequirement: item.requirement, donningTime, doffingTime, description: item.description ? { html: item.description } : undefined } as FullArmorViewModel; }
 		case "equipment": return { ...names, source, categories: item.categories ?? [], price: item.price, weight: item.weight, homebrew: item.homebrew, description: item.description ? { html: item.description } : undefined } as FullEquipmentViewModel;
 		case "artifactory": return { ...names, origin: item.origin, type: { name: typeName(item.type) }, price: item.price ?? { dmg: null, xge: null }, source, rarity: { type: item.rarity?.type ?? "", name: item.rarity?.name ?? "", short: item.rarity?.short ?? "" }, customization: item.customization, homebrew: item.homebrew, description: { html: item.description ?? "" }, detailType: (item.detailType ?? []).map((v: Entity) => ({ name: v.name, type: v.type, url: v.url ?? null })), cost: item.cost, images: item.images ?? [], detailCustomization: item.detailCustomization } as FullArtifactViewModel;
-		case "backgrounds": return { ...names, source, skills: item.skills ?? [], toolOwnership: { html: item.toolOwnership ?? "" }, equipments: (item.equipments ?? []).map((html: string) => ({ html })), startGold: item.startGold ?? 0, description: { html: item.description ?? "" }, language: item.language, skillName: item.skillName, skillDescription: item.skillDescription ? { html: item.skillDescription } : undefined, personalizationTables: item.personalizationTables ?? [], origin: item.origin, homebrew: item.homebrew, associatedUrl: item.associatedUrl, associatedHtml: item.associatedHtml ? { html: item.associatedHtml } : undefined, personalization: item.personalization ? { html: item.personalization } : undefined } as FullBackgroundViewModel;
+		case "backgrounds": return { ...names, source, skills: item.skills ?? [], toolOwnership: { html: item.toolOwnership ?? "" }, equipments: (item.equipments ?? []).map((html: string) => ({ html })), startGold: item.startGold ?? 0, description: { html: item.description ?? "" }, language: item.language, skillName: item.skillName, skillDescription: item.skillDescription !== undefined ? { html: item.skillDescription } : undefined, personalizationTables: item.origin === "pack" ? item.personalizationTables : item.personalizationTables ?? [], origin: item.origin, homebrew: item.homebrew, associatedUrl: item.associatedUrl, associatedHtml: item.associatedHtml !== undefined ? { html: item.associatedHtml } : undefined, personalization: item.personalization !== undefined ? { html: item.personalization } : undefined } as FullBackgroundViewModel;
 		case "feats": return { ...names, requirements: item.requirements ?? "", source, description: { html: item.description ?? "" }, origin: item.origin, homebrew: item.homebrew } as FullFeatViewModel;
-		case "races": return { ...names, type: item.type ?? { name: "" }, group: item.group, source, abilities: (item.abilities ?? []).map((a: Entity) => ({ key: a.key ?? a.ability, name: a.name ?? a.key ?? "", shortName: a.shortName ?? a.key ?? "", value: a.value ?? a.bonus ?? 0 })), size: item.size ?? "", speed: item.speed ?? [], skills: (item.skills ?? []).map((s: Entity) => ({ name: s.name, html: s.description ?? "" })), description: { html: item.description ?? "" }, additionalSections: item.additionalSections ?? [], origin: item.origin, image: item.image, subraces: item.subraces?.map((sub: Entity) => toFullViewModel("races", sub) as FullRaceViewModel) } as FullRaceViewModel;
-		case "classes": return { ...names, dice: item.dice ?? "", source, isArchetype: item.isArchetype ?? false, parentClassUrl: item.parentClassUrl, archetypeType: item.archetypeType, associatedUrl: item.associatedUrl, associatedContent: item.associatedHtml ? { html: item.associatedHtml } : undefined, origin: item.origin } as FullClassViewModel;
+		case "races": return { ...names, type: item.type ?? { name: "" }, group: item.group, source, abilities: (item.abilities ?? []).map((a: Entity) => ({ key: a.key ?? a.ability, name: a.name ?? a.key ?? "", shortName: a.shortName ?? a.key ?? "", value: a.value ?? a.bonus ?? 0 })), size: item.size ?? "", speed: item.speed ?? [], skills: (item.skills ?? []).map((s: Entity) => ({ name: s.name, html: s.description ?? "" })), description: { html: item.description ?? "" }, additionalSections: item.origin === "pack" ? item.additionalSections : item.additionalSections ?? [], origin: item.origin, image: item.image, subraces: item.subraces?.map((sub: Entity) => toFullViewModel("races", sub) as FullRaceViewModel) } as FullRaceViewModel;
+		case "classes": return { ...names, dice: item.dice ?? "", source, isArchetype: item.isArchetype ?? false, parentClassUrl: item.parentClassUrl, archetypeType: item.archetypeType, associatedUrl: item.associatedUrl, associatedContent: item.associatedHtml !== undefined ? { html: item.associatedHtml } : undefined, origin: item.origin, progression: item.progression, archetypes: item.archetypes?.map((child: Entity) => ({ russianName: child.name?.rus ?? "", englishName: child.name?.eng ?? "", entityLink: child.url, source: mapSource(child.source), type: child.archetypeType })) } as FullClassViewModel;
 		default: throw new Error(`Unsupported redesign panel: ${kind}`);
 	}
 }
@@ -230,20 +230,81 @@ export function applyFullViewModel(kind: PanelKey, original: Entity, view: FullV
 			item.languages = parseStringList(v.languages);
 			item.environment = v.environment ?? [];
 			item.actions = applyActions(item.actions, v.actions); item.bonusActions = applyActions(item.bonusActions, v.bonusActions); item.reactions = applyActions(item.reactions, v.reactions);
-			if (item.legendary || v.legendaryActions?.items.length || v.legendaryActions?.descriptionHtml) item.legendary = { ...item.legendary, list: applyActions(item.legendary?.list, v.legendaryActions), description: v.legendaryActions?.descriptionHtml ?? item.legendary?.description ?? "" };
-			if (item.mythic || v.mythicActions?.items.length || v.mythicActions?.descriptionHtml) item.mythic = { ...item.mythic, list: applyActions(item.mythic?.list, v.mythicActions), description: v.mythicActions?.descriptionHtml ?? item.mythic?.description ?? "" };
+			if (item.legendary || v.legendaryActions?.items.length || v.legendaryActions?.descriptionHtml) item.legendary = { count: 0, ...item.legendary, list: applyActions(item.legendary?.list, v.legendaryActions), description: v.legendaryActions?.descriptionHtml ?? item.legendary?.description ?? "" };
+			if (item.mythic || v.mythicActions?.items.length || v.mythicActions?.descriptionHtml) item.mythic = { count: 0, ...item.mythic, list: applyActions(item.mythic?.list, v.mythicActions), description: v.mythicActions?.descriptionHtml ?? item.mythic?.description ?? "" };
 			item.tags = (v.tags ?? []).map(t => ({ name: t.title, description: t.html }));
 			if (v.lair) item.lair = { ...item.lair, description: v.lair.descriptionHtml ?? "", action: v.lair.actionsHtml ?? "", effect: v.lair.regionalEffectsHtml ?? "" };
+			if (original.origin === "pack") {
+				const initial = toFullViewModel("bestiary", original) as FullStatblockViewModel;
+				const unchanged = (...keys: (keyof FullStatblockViewModel)[]) => keys.every(key => JSON.stringify(v[key]) === JSON.stringify(initial[key]));
+				for (const field of ["damageVulnerabilities", "damageResistances", "damageImmunities", "conditionImmunities", "languages"] as const) {
+					if (!unchanged(field)) item[field] = v[field] === "" ? [] : (v[field] ?? "").split(",").map(value => value.trim());
+				}
+				for (const field of ["skills", "savingThrows"] as const) {
+					if (unchanged(field)) continue;
+					item[field] = item[field].map((entry: Entity, index: number) => {
+						const previous = original[field]?.[index];
+						if (!previous || previous.name !== entry.name) return entry;
+						const value = String(previous.value) === String(entry.value) ? previous.value : typeof previous.value === "number" && Number.isFinite(Number(entry.value)) ? Number(entry.value) : entry.value;
+						return { ...previous, ...entry, value, ...(field === "savingThrows" ? { shortName: previous.shortName } : {}) };
+					});
+				}
+				const preserveField = (field: string, ...keys: (keyof FullStatblockViewModel)[]) => {
+					if (!unchanged(...keys)) return;
+					if (Object.prototype.hasOwnProperty.call(original, field)) item[field] = cloneDesignData(original[field]);
+					else delete item[field];
+				};
+				preserveField("size", "size"); preserveField("alignment", "alignment"); preserveField("armorClass", "armorClass");
+				preserveField("experience", "experience"); preserveField("proficiencyBonus", "proficiencyBonus");
+				preserveField("description", "descriptionHtml"); preserveField("speed", "speed"); preserveField("ability", "abilities");
+				preserveField("savingThrows", "savingThrows"); preserveField("skills", "skills"); preserveField("feats", "traits");
+				preserveField("damageVulnerabilities", "damageVulnerabilities"); preserveField("damageResistances", "damageResistances");
+				preserveField("damageImmunities", "damageImmunities"); preserveField("conditionImmunities", "conditionImmunities");
+				preserveField("senses", "senses"); preserveField("languages", "languages"); preserveField("environment", "environment");
+				preserveField("actions", "actions"); preserveField("bonusActions", "bonusActions"); preserveField("reactions", "reactions");
+				preserveField("legendary", "legendaryActions"); preserveField("mythic", "mythicActions"); preserveField("lair", "lair"); preserveField("tags", "tags");
+				if (unchanged("hitPoints", "hitPointsFormula")) preserveField("hits", "hitPoints", "hitPointsFormula");
+				else if (original.hits) {
+					item.hits.text = original.hits.text;
+					if (unchanged("hitPoints")) item.hits.average = original.hits.average;
+					if (unchanged("hitPointsFormula")) {
+						for (const key of ["formula", "sign", "bonus", "text"]) {
+							if (Object.prototype.hasOwnProperty.call(original.hits, key)) item.hits[key] = original.hits[key];
+							else delete item.hits[key];
+						}
+					} else {
+						const match = /^(.*?)([+-])(\d+)$/u.exec(v.hitPointsFormula ?? "");
+						if (match) { item.hits.formula = match[1]; item.hits.sign = match[2]; item.hits.bonus = Number(match[3]); }
+						else { item.hits.formula = v.hitPointsFormula ?? ""; delete item.hits.sign; delete item.hits.bonus; }
+					}
+				}
+			}
 			break;
 		}
-		case "spellbook": { const v = view as FullSpellViewModel; item.level = numberValue(v.level, item.level); item.school = v.school; item.additionalType = v.additionalType; item.range = v.range; item.duration = v.duration; item.time = v.time; item.concentration = v.concentration; item.ritual = v.ritual; item.description = v.description.html; item.upper = v.higherLevels?.html; item.components = { ...item.components, v: v.components.verbal, s: v.components.somatic, m: v.components.material }; break; }
-		case "arsenal": { const v = view as FullWeaponViewModel; item.type = { ...item.type, name: v.weaponType }; item.damage = parseWeaponDamage(v.damage, item.damage); item.description = v.description?.html; item.special = v.special?.html; item.weight = numberValue(v.weight, item.weight); item.price = v.price; item.properties = v.properties.map(p => ({ ...p, description: p.description?.html })); break; }
-		case "armory": { const v = view as FullArmorViewModel; item.type = { ...item.type, name: v.armorType }; item.armorClass = v.armorClass; item.price = v.price; item.weight = numberValue(v.weight, item.weight); item.disadvantage = v.stealthDisadvantage; item.requirement = v.strengthRequirement; item.duration = joinArmorDuration(v.donningTime, v.doffingTime); item.description = v.description?.html ?? ""; break; }
+		case "spellbook": { const v = view as FullSpellViewModel; item.level = numberValue(v.level, item.level); item.school = v.school; item.additionalType = v.additionalType; item.range = v.range; item.duration = v.duration; item.time = v.time; item.concentration = v.concentration; item.ritual = v.ritual; item.description = v.description.html; item.upper = v.higherLevels?.html; item.components = { ...item.components, v: v.components.verbal, s: v.components.somatic, m: v.components.material };
+			if (original.origin === "pack") {
+				const links = (values: typeof v.classes, previous: Entity[] | undefined) => {
+					const used = new Set<number>();
+					return values?.map((value, index) => {
+						let oldIndex = previous?.findIndex((entry, i) => !used.has(i) && entry.url === value.url && entry.name === value.name) ?? -1;
+						if (oldIndex < 0 && previous?.[index]?.url === value.url && !used.has(index)) oldIndex = index;
+						if (oldIndex < 0) oldIndex = previous?.findIndex((entry, i) => !used.has(i) && entry.url === value.url) ?? -1;
+						if (oldIndex >= 0) used.add(oldIndex);
+						return { ...(oldIndex >= 0 ? previous?.[oldIndex] : {}), name: value.name, url: value.url };
+					});
+				};
+				item.classes = links(v.classes, item.classes);
+				item.subclasses = links(v.subclasses, item.subclasses);
+			}
+			break; }
+		case "arsenal": { const v = view as FullWeaponViewModel; item.type = { ...item.type, name: v.weaponType }; item.damage = original.origin === "pack" && v.damage === damageText(original.damage) ? cloneDesignData(original.damage) : parseWeaponDamage(v.damage, item.damage); item.description = original.origin === "pack" && !v.description && original.description === "" ? "" : v.description?.html; item.special = original.origin === "pack" && !v.special && original.special === "" ? "" : v.special?.html; item.weight = numberValue(v.weight, item.weight); item.price = v.price; item.properties = v.properties.map(p => ({ ...p, description: p.description?.html ?? (original.origin === "pack" ? "" : undefined) })); if (original.origin === "pack") item.homebrew = v.homebrew; break; }
+		case "armory": { const v = view as FullArmorViewModel; item.type = { ...item.type, name: v.armorType }; item.armorClass = v.armorClass; item.price = v.price; item.weight = numberValue(v.weight, item.weight); item.disadvantage = v.stealthDisadvantage; item.requirement = v.strengthRequirement; const [oldDonning, oldDoffing] = splitArmorDuration(original.duration ?? ""); item.duration = original.origin === "pack" && v.donningTime === oldDonning && v.doffingTime === oldDoffing ? original.duration : joinArmorDuration(v.donningTime, v.doffingTime); item.description = v.description?.html ?? ""; break; }
 		case "equipment": { const v = view as FullEquipmentViewModel; item.categories = v.categories; item.price = v.price; item.weight = v.weight; item.description = v.description?.html ?? ""; item.homebrew = v.homebrew; break; }
 		case "artifactory": { const v = view as FullArtifactViewModel; item.type = { ...item.type, name: v.type.name }; item.price = v.price; item.rarity = { ...item.rarity, ...v.rarity }; item.customization = v.customization; item.description = v.description.html; item.detailType = v.detailType; item.cost = v.cost; item.images = v.images; item.detailCustomization = v.detailCustomization; item.homebrew = v.homebrew; break; }
-		case "backgrounds": { const v = view as FullBackgroundViewModel; item.skills = v.skills; item.toolOwnership = v.toolOwnership.html; item.equipments = v.equipments.map(e => e.html); item.startGold = numberValue(v.startGold, item.startGold); item.description = v.description.html; item.language = v.language; item.skillName = v.skillName; item.skillDescription = v.skillDescription?.html; item.personalizationTables = v.personalizationTables ?? []; item.associatedHtml = v.associatedHtml?.html; item.personalization = v.personalization?.html; item.homebrew = v.homebrew; break; }
+		case "backgrounds": { const v = view as FullBackgroundViewModel; item.skills = v.skills; item.toolOwnership = v.toolOwnership.html; item.equipments = v.equipments.map(e => e.html); item.startGold = numberValue(v.startGold, item.startGold); item.description = v.description.html; item.language = v.language; item.skillName = v.skillName; item.skillDescription = v.skillDescription?.html; item.personalizationTables = original.origin === "pack" ? v.personalizationTables : v.personalizationTables ?? []; item.associatedHtml = v.associatedHtml?.html; item.personalization = v.personalization?.html; item.homebrew = v.homebrew; break; }
 		case "feats": { const v = view as FullFeatViewModel; item.requirements = v.requirements; item.description = v.description.html; item.homebrew = v.homebrew; break; }
-		case "races": { const v = view as FullRaceViewModel; item.type = typeof item.type === "string" ? v.type : { ...item.type, ...v.type }; item.group = v.group; item.abilities = v.abilities.map(a => ({ key: a.key, name: a.name, value: a.value })); item.size = v.size; item.speed = v.speed; item.skills = v.skills.map(s => ({ name: s.name, description: s.html })); item.description = v.description.html; item.additionalSections = v.additionalSections ?? []; item.image = v.image; item.subraces = v.subraces?.map((sub, index) => applyFullViewModel("races", item.subraces?.[index] ?? {}, sub)); break; }
+		case "races": { const v = view as FullRaceViewModel; item.type = typeof item.type === "string" ? v.type : { ...item.type, ...v.type }; item.group = v.group; item.abilities = v.abilities.map(a => ({ key: a.key, name: a.name, shortName: a.shortName, value: a.value })); item.size = v.size; item.speed = v.speed; item.skills = v.skills.map(s => ({ name: s.name, description: s.html })); item.description = v.description.html; item.additionalSections = original.origin === "pack" ? v.additionalSections : v.additionalSections ?? []; item.image = v.image; item.subraces = v.subraces?.map((sub, index) => applyFullViewModel("races", item.subraces?.[index] ?? {}, sub)); break; }
+		case "classes": { const v = view as FullClassViewModel; item.dice = v.dice; item.isArchetype = v.isArchetype; item.parentClassUrl = v.parentClassUrl; item.archetypeType = v.archetypeType; item.associatedHtml = v.associatedContent?.html; if (original.origin === "pack") item.progression = v.progression; break; }
 	}
 	if (original.origin === "remote" || !original.origin) item.origin = "manual";
 	return item;
@@ -258,11 +319,11 @@ function splitArmorDuration(duration: string): [string, string] {
 function joinArmorDuration(donningTime: string, doffingTime: string): string {
 	return doffingTime ? `${donningTime}/${doffingTime}` : donningTime;
 }
-function mapSpellComponents(value: Entity = {}) {
+function mapSpellComponents(value: Entity = {}, preserveAbsence = false) {
 	const material = value.m ?? value.material;
 	return {
-		verbal: booleanValue(value.v ?? value.verbal) ?? false,
-		somatic: booleanValue(value.s ?? value.somatic) ?? false,
+		verbal: booleanValue(value.v ?? value.verbal) ?? (preserveAbsence ? undefined : false),
+		somatic: booleanValue(value.s ?? value.somatic) ?? (preserveAbsence ? undefined : false),
 		material: typeof material === "string" ? material : material?.description ?? material?.value ?? material?.name ?? undefined,
 	};
 }
@@ -351,4 +412,8 @@ function parseNamedValues(text: string | undefined, fallback: any[] = [], saving
 }
 function applyAbilities(target: Entity = {}, values: FullStatblockViewModel["abilities"] = []) { const keys = ["str", "dex", "con", "int", "wiz", "cha"]; return Object.fromEntries(keys.map((key, i) => [key, numberValue(values?.[i]?.score, target[key] ?? 10)])); }
 function applyRichItems(target: any[] = [], values: FullStatblockViewModel["traits"] = []) { return values?.map((v, i) => ({ ...(target[i] ?? {}), name: v.title, value: v.html })) ?? []; }
-function applyActions(target: any[] = [], section?: FullStatblockViewModel["actions"]) { return section?.items.map(v => ({ ...(v.sourceIndex === undefined ? {} : target[v.sourceIndex] ?? {}), name: v.title, value: v.html, ...(v.entityUrl ? { entityUrl: v.entityUrl } : {}) })) ?? []; }
+function applyActions(target: any[] = [], section?: FullStatblockViewModel["actions"]) { return section?.items.map(v => {
+	const original = v.sourceIndex === undefined ? {} : target[v.sourceIndex] ?? {};
+	const link = v.entityUrl && original.weaponUrl === v.entityUrl && !original.entityUrl ? {} : v.entityUrl ? { entityUrl: v.entityUrl } : {};
+	return { ...original, name: v.title, value: v.html === original.value || String(original.value) === v.html ? original.value : v.html, ...link };
+}) ?? []; }

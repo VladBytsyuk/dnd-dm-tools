@@ -4,7 +4,8 @@ import type { FullMonster } from "src/domain/models/monster/FullMonster";
 import type { BestiaryFilters } from "src/domain/models/monster/BestiaryFilters";
 import type DB from "src/data/database/DB";
 import type { Repository } from "src/domain/repositories/Repository";
-import { createBestiaryRepository } from "src/data/repositories/factories";
+import { PackBestiaryRepository } from "src/data/repositories/PackBestiaryRepository";
+import { getContentPackService } from "../content-pack/serviceRegistry";
 import type { IUiEventListener } from "src/domain/listeners/ui_event_listener";
 import type DndStatblockPlugin from "src/main";
 import type { BaseSidePanel } from "../sidepanel/BaseSidePanel";
@@ -16,8 +17,8 @@ import { stringifyYaml, type Editor } from "obsidian";
 
 export class BestiaryFeature extends BaseFeature<SmallMonster, FullMonster, BestiaryFilters> {
 
-    createRepository(database: DB): Repository<SmallMonster, FullMonster, BestiaryFilters> {
-        return createBestiaryRepository(database);
+    createRepository(_database: DB): Repository<SmallMonster, FullMonster, BestiaryFilters> {
+        return new PackBestiaryRepository(() => getContentPackService(this.plugin));
     }
 
     createSidePanel(plugin: DndStatblockPlugin, repository: Repository<SmallMonster, FullMonster, BestiaryFilters>, uiEventListener: IUiEventListener): BaseSidePanel<SmallMonster, FullMonster, BestiaryFilters> {

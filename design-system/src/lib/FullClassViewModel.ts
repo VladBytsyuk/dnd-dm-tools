@@ -1,4 +1,4 @@
-export type FullClassOrigin = "remote" | "manual";
+export type FullClassOrigin = "remote" | "manual" | "pack";
 
 export type FullClassSource = {
 	shortName: string;

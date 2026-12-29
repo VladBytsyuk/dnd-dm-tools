@@ -5,6 +5,7 @@
 	import UiSearchToolbar from "../uikit/organisms/UiSearchToolbar.svelte";
 	import UiEmptyState from "../uikit/organisms/UiEmptyState.svelte";
 	import HtmlBlock from "../uikit/HtmlBlock.svelte";
+	import PackMarkdown from "../uikit/PackMarkdown.svelte";
 	import { TextBlock } from "@dnd-dm-tools/design-system";
 	import { theme as appTheme, Theme } from "src/ui/theme";
 	import { copyDmScreenItem } from "src/data/clipboard";
@@ -13,7 +14,7 @@
 	import type { FavoriteAccess } from "src/domain/repositories/Repository";
 
     // ---- Props ----
-    let { item, children, uiEventListener, getFilteredItems, getChildrenCount, getChildren, getFullItem, favorites, getFavoriteArticles } = $props<{
+    let { item, children, uiEventListener, getFilteredItems, getChildrenCount, getChildren, getFullItem, favorites, getFavoriteArticles, subscribeCatalog, getRoots, saveItem, createItem, deleteItem } = $props<{
 		item?: DmScreenItem;
 		children: DmScreenItem[];
 		uiEventListener: any;
@@ -23,6 +24,11 @@
 		getFullItem: (item: DmScreenItem) => Promise<DmScreenItem | null>;
 		favorites?: FavoriteAccess;
 		getFavoriteArticles?: () => Promise<DmScreenItem[]>;
+		subscribeCatalog?: (listener: (url: string) => void) => () => void;
+		getRoots?: () => Promise<DmScreenItem[]>;
+		saveItem: (item: DmScreenItem, originalUrl?: string) => Promise<{ok: boolean; message?: string}>;
+		createItem: () => DmScreenItem | undefined;
+		deleteItem: (id: string) => Promise<boolean>;
 	}>();
     const dsTheme: "dark" | "light" = $derived($appTheme === Theme.Dark ? "dark" : "light");
 
@@ -44,8 +50,27 @@
 	let favoriteUrls = $state<Set<string>>(new Set());
 	let favoriteArticles = $state<DmScreenItem[]>([]);
 	let favoriteBusy = $state(false);
+	let editing = $state(false);
+	let draft = $state<DmScreenItem & {packKind?: string; conditionCode?: string}>();
+	let editError = $state("");
 
-	onMount(() => { void reloadFavorites(); });
+	onMount(() => {
+		void reloadFavorites();
+		return subscribeCatalog?.(() => { void refreshCatalog(); });
+	});
+
+	async function refreshCatalog() {
+		if (editing) return;
+		children = await getRoots?.() ?? children;
+		if (currentItem) {
+			currentItem = await getFullItem(currentItem) ?? undefined;
+			if (currentItem) itemsStack[itemsStack.length - 1] = currentItem;
+			else itemsStack = [];
+			currentChildren = currentItem ? await getChildren(currentItem) : children;
+		} else currentChildren = children;
+		await filterItems();
+		await reloadFavorites();
+	}
 
 	async function reloadFavorites() {
 		const nextUrls = new Set<string>(favorites?.listUrls("dm-screen") ?? []);
@@ -104,10 +129,9 @@
 
     const onItemClick = (item: DmScreenItem) => async () => {
         currentItem = item;
-        if (!item.description) {
-            const loadedItem = await getFullItem(item);
-            currentItem = loadedItem ?? item;
-        }
+        const loadedItem = await getFullItem(item);
+		currentItem = loadedItem ?? undefined;
+		if (!currentItem) { await refreshCatalog(); return; }
         if (currentItem) {
             itemsStack.push(currentItem);
         }
@@ -118,6 +142,35 @@
             currentChildren = [];
         }
     }
+
+	function beginEdit() {
+		if (!currentItem) return;
+		draft = structuredClone($state.snapshot(currentItem));
+		editing = true; editError = "";
+	}
+	function beginCreate() {
+		const created = createItem();
+		if (!created) return;
+		currentItem = created; itemsStack.push(created); currentChildren = [];
+		beginEdit();
+	}
+	async function saveDraft() {
+		if (!draft) return;
+		const result = await saveItem($state.snapshot(draft), currentItem?.url || undefined);
+		if (!result.ok) { editError = result.message ?? "Не удалось сохранить карточку."; return; }
+		const saved = await getFullItem(draft) ?? draft;
+		currentItem = saved;
+		itemsStack[itemsStack.length - 1] = saved;
+		editing = false; await refreshCatalog();
+	}
+	async function removeCurrent() {
+		if (!currentItem?.url) return;
+		const id = currentItem.url;
+		if (!await deleteItem(id)) { new Notice("Не удалось удалить карточку: проверьте ссылки на неё."); return; }
+		itemsStack = itemsStack.filter(entry => entry.url !== id);
+		currentItem = itemsStack.at(-1);
+		await refreshCatalog();
+	}
 
     // ---- Private utils ----
     function groupedChildren(): Array<{ subgroupName: string, group: DmScreenItem[] }> {
@@ -145,7 +198,11 @@
         isvaluechangable={() => !currentItem}
         onclearclick={undefined}
         onfiltersclick={undefined}
-        onaddclick={undefined}
+        onaddclick={!currentItem ? beginCreate : undefined}
+		oneditclick={currentItem && !editing ? beginEdit : undefined}
+		onsaveclick={editing ? saveDraft : undefined}
+		oncancelclick={editing ? () => { editing = false; void refreshCatalog(); } : undefined}
+		ondeleteclick={!editing && currentItem?.origin === "pack" ? removeCurrent : undefined}
         oncopyclick={currentItem && currentChildren.length === 0 && currentItem.description ? copyCurrentItem : undefined}
 		onfavoriteclick={favorites && currentItem?.description && currentChildren.length === 0 ? toggleFavorite : undefined}
 		isfavorite={Boolean(currentItem?.url && favoriteUrls.has(currentItem.url))}
@@ -153,7 +210,28 @@
     />
     <div class="side-panel-spacer"></div>
     <div class="side-panel-content">
-        {#if currentChildren.length === 0 && currentItem?.description}
+        {#if editing && draft}
+			<div class="content">
+				{#if editError}<p role="alert">{editError}</p>{/if}
+				<label>ID <input bind:value={draft.url} aria-label="ID" /></label>
+				<label>Тип <select bind:value={draft.packKind} aria-label="Тип" disabled={Boolean(currentItem?.url)}><option value="rule-group">Раздел</option><option value="rule">Правило</option><option value="condition">Состояние</option></select></label>
+				<label>Название <input bind:value={draft.name.rus} aria-label="Название" /></label>
+				<label>English name <input bind:value={draft.name.eng} aria-label="English name" /></label>
+				<label>Источник <input bind:value={draft.source.name} aria-label="Название источника" /></label>
+				<label>Код источника <input bind:value={draft.source.shortName} aria-label="Код источника" /></label>
+				<label>Группа источника <input bind:value={draft.source.group.name} aria-label="Группа источника" /></label>
+				<label>Код группы источника <input bind:value={draft.source.group.shortName} aria-label="Код группы источника" /></label>
+				<label><input type="checkbox" checked={draft.source.pages !== undefined} onchange={(event) => { if (draft) draft.source.pages = event.currentTarget.checked ? "" : undefined; }} /> Страницы указаны</label>
+				{#if draft.source.pages !== undefined}<label>Страницы <input bind:value={draft.source.pages} aria-label="Страницы источника" /></label>{/if}
+				<label>Источник homebrew <select aria-label="Источник homebrew" value={draft.source.homebrew === undefined ? "unset" : String(draft.source.homebrew)} onchange={(event) => { if (draft) draft.source.homebrew = event.currentTarget.value === "unset" ? undefined : event.currentTarget.value === "true"; }}><option value="unset">Не указано</option><option value="true">Да</option><option value="false">Нет</option></select></label>
+				<label>Порядок <input type="number" bind:value={draft.order} aria-label="Порядок" /></label>
+				<label>Родитель <input bind:value={draft.parentUrl} aria-label="Родитель" placeholder="packId:localId" /></label>
+				<label>Группа <input bind:value={draft.group} aria-label="Группа" /></label>
+				<label>Значок <input bind:value={draft.icon} aria-label="Значок" /></label>
+				<label>Описание <textarea bind:value={draft.description} aria-label="Описание"></textarea></label>
+				{#if draft.packKind === "condition"}<label>Код <input bind:value={draft.conditionCode} aria-label="Код" /></label>{/if}
+			</div>
+        {:else if currentChildren.length === 0 && currentItem?.description}
             <DmScreenItemUi
                 currentItem={currentItem}
                 uiEventListener={uiEventListener}
@@ -191,7 +269,7 @@
                     <TextBlock title={currentItem.name.rus} theme={dsTheme} />
                     {#if currentItem.description}
                         <div class="dm-screen-section-description">
-                            <HtmlBlock htmlContent={currentItem.description} {uiEventListener} />
+							{#if currentItem.origin === "pack"}<PackMarkdown markdown={currentItem.description} {uiEventListener} />{:else}<HtmlBlock htmlContent={currentItem.description} {uiEventListener} />{/if}
                         </div>
                     {/if}
                 </header>

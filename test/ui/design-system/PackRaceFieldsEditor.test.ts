@@ -1,0 +1,21 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { afterEach, expect, it } from "vitest";
+import Harness from "./PackRaceFieldsHarness.svelte";
+afterEach(cleanup);
+it("preserves absence, empty values, zero and array order while editing", async () => {
+    render(Harness);
+    const result = () => JSON.parse(screen.getByLabelText("Результат").textContent!);
+    expect(result().additionalSections).toBeUndefined();
+    await fireEvent.click(screen.getByLabelText("Разделы указаны"));
+    expect(result().additionalSections).toEqual([]);
+    await fireEvent.click(screen.getByRole("button", {name:"Добавить раздел расы"}));
+    expect(result().additionalSections).toEqual([{title:"",html:""}]);
+    await fireEvent.click(screen.getByLabelText("Разделы указаны"));
+    expect(result().additionalSections).toBeUndefined();
+    await fireEvent.click(screen.getByLabelText("Значение указано"));
+    expect(result().speed).toEqual([{value:0}]);
+    await fireEvent.click(screen.getByLabelText("Название указано"));
+    expect(result().speed).toEqual([{name:"",value:0}]);
+    await fireEvent.click(screen.getByLabelText("Бонус 2 вверх"));
+    expect(result().abilities.map((a: {key:string}) => a.key)).toEqual(["B","A"]);
+});

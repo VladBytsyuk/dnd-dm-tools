@@ -7,11 +7,32 @@ import initSqlJs from "sql.js";
 import { describe, expect, it } from "vitest";
 import { V2Database } from "../../../src/data/content-pack/database";
 import { ContentPackService, PackDeletionConflict, PackFileUnavailable } from "../../../src/data/content-pack/service";
+import { PackSpellbookRepository } from "../../../src/data/repositories/PackSpellbookRepository";
+import { PackFeatRepository } from "../../../src/data/repositories/PackFeatRepository";
+import { PackEquipmentRepository } from "../../../src/data/repositories/PackEquipmentRepository";
+import { PackWeaponRepository } from "../../../src/data/repositories/PackWeaponRepository";
+import { PackArmorRepository } from "../../../src/data/repositories/PackArmorRepository";
+import { PackDmScreenRepository } from "../../../src/data/repositories/PackDmScreenRepository";
+import { applyFullViewModel, toFullViewModel } from "../../../src/ui/design-system/adapters";
 import type { PackStorage } from "../../../src/data/content-pack/storage";
 import { byteArraySource, openPack, writePack } from "../../../src/domain/content-pack";
 import type { PackEntity, PackManifest } from "../../../src/domain/content-pack";
 
 const schema = readFileSync(new URL("../../../docs/v2/schemas/database-v2.sql", import.meta.url), "utf8");
+function version1Schema(): string {
+    return schema.replace(/-- catalog-v2-extensions-begin[\s\S]*?-- catalog-v2-extensions-end\n/u, "")
+        .replace("prerequisite_text TEXT, description TEXT, homebrew INTEGER CHECK (homebrew IN (0,1)),", "prerequisite_text TEXT, description TEXT,")
+        .replace("weight_lb REAL, price_cp INTEGER, price_text TEXT, description TEXT, homebrew INTEGER CHECK (homebrew IN (0,1)),", "weight_lb REAL, price_cp INTEGER, price_text TEXT, description TEXT,")
+        .replace("weapon_type TEXT, weapon_type_order INTEGER,", "weapon_type TEXT,")
+        .replace("description TEXT, special TEXT, homebrew INTEGER CHECK (homebrew IN (0,1)),", "description TEXT, special TEXT,")
+        .replace("armor_type TEXT, armor_type_order INTEGER,", "armor_type TEXT,")
+        .replace("sort_order REAL NOT NULL, description TEXT, group_text TEXT, icon TEXT,", "sort_order INTEGER NOT NULL, description TEXT,")
+        .replace("sort_order REAL, icon TEXT, description TEXT, group_text TEXT,", "sort_order INTEGER, icon TEXT, description TEXT,")
+        .replace("sort_order REAL, code TEXT, description TEXT, group_text TEXT, icon TEXT,", "sort_order INTEGER, code TEXT, description TEXT,")
+        .replace("position INTEGER NOT NULL, name TEXT NOT NULL, description TEXT, distance TEXT,", "position INTEGER NOT NULL, name TEXT NOT NULL, description TEXT,")
+        .replace("position INTEGER NOT NULL, category TEXT NOT NULL,\n    PRIMARY KEY (pack_id, local_id, position),\n    FOREIGN KEY (pack_id, local_id) REFERENCES equipment", "category TEXT NOT NULL,\n    PRIMARY KEY (pack_id, local_id, category),\n    FOREIGN KEY (pack_id, local_id) REFERENCES equipment")
+        .replace("PRAGMA user_version = 2", "PRAGMA user_version = 1");
+}
 const SQL = await initSqlJs();
 const signal = () => {
     let release!: () => void;
@@ -83,6 +104,442 @@ function changeSpell(service: ContentPackService, level: number) {
 }
 
 describe("SQLite v2 content packs", () => {
+    it("publishes scoped catalog edits and journal together, or rolls both back", async () => {
+        const { db, service } = await basic();
+        let notices = 0;
+        const unsubscribe = service.subscribe(() => notices++);
+        await expect(service.atomic(async (scoped, candidate) => {
+            await changeSpell(scoped, 2);
+            expect((scoped.get("story:spark")!.entity as ReturnType<typeof spell>).data.level).toBe(2);
+            candidate.run("CREATE TABLE scoped_journal (value TEXT)");
+            candidate.run("INSERT INTO scoped_journal VALUES ('saved')");
+            throw new Error("rollback");
+        })).rejects.toThrow("rollback");
+        expect((service.get("story:spark")!.entity as ReturnType<typeof spell>).data.level).toBe(0);
+        expect(service.readSnapshot(db => db.exec("SELECT name FROM sqlite_master WHERE name='scoped_journal'"))).toEqual([]);
+        expect(notices).toBe(0);
+        await service.atomic(async (scoped, candidate) => {
+            await changeSpell(scoped, 3);
+            candidate.run("CREATE TABLE scoped_journal (value TEXT)");
+            candidate.run("INSERT INTO scoped_journal VALUES ('saved')");
+        });
+        expect((service.get("story:spark")!.entity as ReturnType<typeof spell>).data.level).toBe(3);
+        expect(service.readSnapshot(db => db.exec("SELECT value FROM scoped_journal")[0].values[0][0])).toBe("saved");
+        expect(notices).toBe(1);
+        unsubscribe(); await db.close();
+    });
+    it("round trips linked classes, subclasses and spells with structured progression", async () => {
+        const { db, service } = await open();
+        const base: Extract<PackEntity, { kind: "class" }> = { entityId: "book:mage", kind: "class", name: { ru: "Маг" }, data: {
+            dice: "к8 + особое", content: "# Маг\n\n| Уровень | Особенность |\n| --- | --- |\n| 1 | Магия |",
+            progression: { columns: [{ key: "slots", label: "Ячейки", prefix: "", suffix: "" }], levels: [
+                { level: 0, proficiencyBonus: 0, features: [], values: {} },
+                { level: 1, proficiencyBonus: 2, features: ["Магия", "Магия"], values: { slots: 0, note: "" } },
+            ] },
+        } };
+        const sub: Extract<PackEntity, { kind: "subclass" }> = { entityId: "book:sub", kind: "subclass", name: { en: "School" },
+            data: { dice: "", parentId: "book:mage", content: "", archetypeType: { name: "", order: 0 }, progression: { columns: [], levels: [] } } };
+        const linked = spell("book");
+        linked.data.classes = [{ entityId: "book:mage", label: "" }];
+        linked.data.subclasses = [{ entityId: "book:sub" }];
+        await service.importPack(await encode(manifest("book"), [base, sub, linked]));
+        for (const entity of [base, sub, linked]) expect(service.get(entity.entityId)?.entity).toStrictEqual(entity);
+        expect(service.list({ kind: "class", diceTypes: ["к8 + особое"] })).toStrictEqual([base]);
+        expect(service.list({ kind: "spell", levels: [0], classId: "book:mage" })).toStrictEqual([linked]);
+        expect(service.resolveLink(linked.entityId, sub.entityId, ["subclass"]).status).toBe("available");
+        const changed = { ...base, data: { ...base.data, content: "# Изменено" } };
+        await service.edit(changed, service.get(base.entityId)!.revision);
+        await service.save("book", "classes-edit");
+        const clean = await open();
+        await clean.service.importPack(await service.exportPack("book"));
+        expect(clean.service.get(base.entityId)?.entity).toStrictEqual(changed);
+        expect(clean.service.get(sub.entityId)?.entity).toStrictEqual(sub);
+        expect(clean.service.get(linked.entityId)?.entity).toStrictEqual(linked);
+        await clean.db.close(); await db.close();
+    });
+
+    it("round trips background tables and empty optional values through a package", async () => {
+        const { db, service } = await open();
+        const background: Extract<PackEntity, { kind: "background" }> = {
+            entityId: "book:past", kind: "background", name: { en: "Past" },
+            data: { skills: ["", "История", "История"], equipments: ["Верёвка", ""], toolOwnership: "", startGold: 0,
+                description: "Описание", homebrew: false, associatedMarkdown: "# Детали\n\n| A | B |\n| - | - |\n| 1 | 2 |",
+                personalizationTables: [{ type: "", name: "", formula: "", thead: ["", "A"], tbody: [[], ["", "0"], []] }] },
+        };
+        const empty: Extract<PackEntity, { kind: "background" }> = { entityId: "book:empty", kind: "background", name: { ru: "Пустая" },
+            data: { skills: [], equipments: [], toolOwnership: "", startGold: 0, description: "", personalizationTables: [] } };
+        await service.importPack(await encode(manifest("book"), [background, empty]));
+        expect(service.get(background.entityId)?.entity).toStrictEqual(background);
+        expect(service.get(empty.entityId)?.entity).toStrictEqual(empty);
+        const edited = { ...background, data: { ...background.data, startGold: 1 } };
+        await service.edit(edited, service.get(background.entityId)!.revision);
+        await service.save("book", "background-edit");
+        const clean = await open();
+        await clean.service.importPack(await service.exportPack("book"));
+        expect(clean.service.get(background.entityId)?.entity).toStrictEqual(edited);
+        expect(clean.service.get(empty.entityId)?.entity).toStrictEqual(empty);
+        await clean.db.close(); await db.close();
+    });
+
+    it("round trips a monster with full links and compound indexed filters", async () => {
+        const { db, service } = await open();
+        const monster: Extract<PackEntity, { kind: "monster" }> = { entityId: "book:goblin", kind: "monster", name: { ru: "Гоблин", en: "Goblin" }, data: {
+            type: { name: "гуманоид", order: 0 }, challengeRating: "1/4", images: ["book:portrait", "book:portrait"],
+            armors: [{ name: "Кожа", type: "", entityId: "book:armor" }, { name: "Без", type: "", entityId: null }],
+            hits: { average: 0, formula: "", sign: "", bonus: 0, text: "" }, speed: [{ name: "ходьба", value: 0, additional: "" }, {}],
+            skills: [{ name: "Навык", value: 0 }, { name: "Навык", value: "0" }], damageImmunities: ["яд", "яд", ""], conditionImmunities: [],
+            actions: [{ name: "Удар", value: 0, entityId: "book:feat", weaponId: "book:sword" }],
+            senses: { passivePerception: "0", senses: [] }, legendary: { list: [], count: 0, description: "" }, description: "",
+        } };
+        const weapon: Extract<PackEntity, { kind: "weapon" }> = { entityId: "book:sword", kind: "weapon", name: { en: "Sword" },
+            data: { type: { name: "" }, damage: { type: "" }, price: "", weight: 0, properties: [] } };
+        const armor: Extract<PackEntity, { kind: "armor" }> = { entityId: "book:armor", kind: "armor", name: { en: "Armor" },
+            data: { type: { name: "" }, armorClass: "", price: "", weight: 0, description: "", duration: "" } };
+        const feat: Extract<PackEntity, { kind: "feat" }> = { entityId: "book:feat", kind: "feat", name: { en: "Feat" }, data: { requirements: "", description: "" } };
+        const asset: Extract<PackEntity, { kind: "asset" }> = { entityId: "book:portrait", kind: "asset", name: { en: "Portrait" },
+            data: { fileName: "portrait.png", mediaType: "image/png", byteLength: 3 } };
+        await service.importPack(await encode(manifest("book"), [monster, weapon, armor, feat, asset], new Map([["portrait", Uint8Array.of(1, 2, 3)]])));
+        expect(service.get(monster.entityId)?.entity).toStrictEqual(monster);
+        expect(service.list({ kind: "monster", minChallenge: 0.25, maxChallenge: 0.25, monsterTypes: ["гуманоид"], damageImmunities: ["яд"], search: "gob" })).toStrictEqual([monster]);
+        const changed = { ...monster, data: { ...monster.data, description: "Новое" } };
+        await service.edit(changed, service.get(monster.entityId)!.revision);
+        await service.save("book", "monster-edit");
+        const clean = await open();
+        await clean.service.importPack(await service.exportPack("book"));
+        expect(clean.service.get(monster.entityId)?.entity).toStrictEqual(changed);
+        expect(await clean.service.asset("book:portrait")).toEqual(Uint8Array.of(1, 2, 3));
+        await clean.db.close(); await db.close();
+    });
+    it("rejects local and cross-pack cycles in rule groups on import, edit and publication", async () => {
+        const group = (id: string, parentId?: string): Extract<PackEntity, { kind: "rule-group" }> => ({
+            entityId: id, kind: "rule-group", name: { en: id }, data: { order: 0, ...(parentId ? { parentId } : {}) },
+        });
+        await expect(encode(manifest("local"), [group("local:a", "local:b"), group("local:b", "local:a")])).rejects.toThrow(/cyclic/i);
+        const { db, service } = await open();
+        await service.importPack(await encode(manifest("first", "2024", ["second"]), [group("first:a", "second:b")]));
+        await expect(service.importPack(await encode(manifest("second", "2024", ["first"]), [group("second:b", "first:a")]))).rejects.toThrow(/cyclic/i);
+        expect(service.get("second:b")).toBeUndefined();
+        await service.createPack(manifest("second"));
+        await service.edit(group("second:b"));
+        await expect(service.edit(group("second:b", "first:a"))).rejects.toThrow(/cyclic/i);
+        expect(service.get("second:b")?.entity).toEqual(group("second:b"));
+        await db.write(sql => sql.run(`INSERT INTO entity_refs (from_pack_id, from_local_id, role, field_path, to_pack_id, to_local_id)
+            VALUES ('second', 'b', 'rule.parent', 'data.parentId', 'first', 'a')`));
+        await expect(service.save("second", "cyclic")).rejects.toThrow(/cyclic/i);
+        await db.close();
+    });
+    it("round trips rule groups, rules and conditions through the DM screen catalog", async () => {
+        const { db, service } = await open();
+        const group: PackEntity = { entityId: "book:group", kind: "rule-group", name: { ru: "Раздел" }, data: { order: 0, description: "", group: "", icon: "" } };
+        const rule: PackEntity = { entityId: "book:rule", kind: "rule", name: { en: "Rule" }, data: { order: 1, groupId: "book:group", description: "Текст" } };
+        const condition: PackEntity = { entityId: "book:condition", kind: "condition", name: { ru: "Состояние" }, data: { order: 2, groupId: "book:group", code: "", description: "" } };
+        await service.importPack(await encode(manifest("book"), [group, rule, condition]));
+        await expect(encode(manifest("bad"), [{ entityId: "bad:rule", kind: "rule", name: { en: "Bad" }, data: { order: 0, parentId: "bad:group" } } as unknown as PackEntity])).rejects.toThrow();
+        for (const entity of [group, rule, condition]) expect(service.get(entity.entityId)?.entity).toEqual(entity);
+        expect(db.read(sql => sql.exec("SELECT role, field_path FROM entity_refs WHERE from_pack_id = 'book' AND from_local_id = 'rule'")[0].values)).toEqual([["rule.group", "data.groupId"]]);
+        const repo = new PackDmScreenRepository(async () => service);
+        await repo.initialize();
+        expect((await repo.getAllRootItems()).map(item => item.url)).toEqual(["book:group"]);
+        expect((await repo.getChildren((await repo.getFullItemByUrl("book:group"))!)).map(item => item.url)).toEqual(["book:rule", "book:condition"]);
+        const item = (await repo.getFullItemByUrl("book:rule"))!;
+        expect((await repo.putItem({ ...item, description: "Изменено" }, { originalUrl: item.url })).ok).toBe(true);
+        await service.save("book", "rules-edit");
+        const clean = await open();
+        await clean.service.importPack(await service.exportPack("book"));
+        expect(clean.service.get("book:rule")?.entity).toEqual({ ...rule, data: { ...rule.data, description: "Изменено" } });
+        await service.setCatalog("2014");
+        expect(await repo.getAllRootItems()).toEqual([]);
+        repo.dispose(); await clean.db.close(); await db.close();
+    });
+    it("migrates a version 1 database without losing installed spells or drafts", async () => {
+        const storage = new MemoryStorage();
+        const version1 = version1Schema();
+        expect(version1).not.toBe(schema);
+        const oldDb = await V2Database.open(SQL, storage, version1);
+        const oldService = new ContentPackService(oldDb, storage);
+        await oldService.createPack(manifest("draft"));
+        await oldService.edit(spell("draft"));
+        await oldDb.close();
+
+        const migrated = await open(storage);
+        expect(migrated.db.read(db => db.exec("PRAGMA user_version")[0].values[0][0])).toBe(2);
+        expect(migrated.service.get("draft:spark")?.entity).toEqual(spell("draft"));
+        expect(migrated.service.packs()[0].changes).toBe(1);
+        expect(migrated.db.read(db => db.exec("PRAGMA table_info(feats)")[0].values.some(row => row[1] === "homebrew"))).toBe(true);
+        await migrated.db.close();
+    });
+
+    it("preserves the previous database if migration publication fails", async () => {
+        const storage = new MemoryStorage();
+        const version1 = version1Schema();
+        const oldDb = await V2Database.open(SQL, storage, version1);
+        const oldService = new ContentPackService(oldDb, storage);
+        await oldService.createPack(manifest("draft"));
+        await oldService.edit(spell("draft"));
+        await oldDb.close();
+        storage.beforeWrite = async path => { if (path.startsWith("database.")) throw new Error("disk full"); };
+        await expect(open(storage)).rejects.toThrow("disk full");
+        storage.beforeWrite = undefined;
+        const recovered = await open(storage);
+        expect(recovered.service.get("draft:spark")?.entity).toEqual(spell("draft"));
+        await recovered.db.close();
+    });
+
+    it("round trips feat fields including absent and false homebrew", async () => {
+        const { db, service } = await open();
+        const one: Extract<PackEntity, { kind: "feat" }> = {
+            entityId: "book:first", kind: "feat", name: { ru: "Первая" },
+            source: { name: "Книга", pages: "7", homebrew: false },
+            data: { requirements: "", description: "Описание", homebrew: false },
+        };
+        const two: typeof one = { entityId: "book:second", kind: "feat", name: { en: "Second" }, data: { requirements: "", description: "" } };
+        await service.importPack(await encode(manifest("book"), [one, two]));
+        expect(service.get(one.entityId)?.entity).toEqual(one);
+        expect(service.get(two.entityId)?.entity).toEqual(two);
+        const repository = new PackFeatRepository(async () => service);
+        await repository.initialize();
+        expect((await repository.getFilteredSmallItems("пер", { sources: ["Книга*"] })).map(item => item.url)).toEqual([one.entityId]);
+        const sameName = { ...one, entityId: "other:first" };
+        await service.importPack(await encode(manifest("other"), [sameName]));
+        expect(await repository.getFullItemByName("Первая")).toBeNull();
+        expect((await repository.getFullItemByUrl("other:first"))?.url).toBe("other:first");
+        const current = (await repository.getFullItemByUrl(one.entityId))!;
+        const view = toFullViewModel("feats", current) as any;
+        view.description.html = "Изменено";
+        const edited = applyFullViewModel("feats", current, view) as typeof current;
+        expect((await repository.putItem(edited, { originalUrl: current.url })).ok).toBe(true);
+        const changed = { ...one, data: { ...one.data, description: "Изменено" } };
+        expect(service.get(one.entityId)?.entity).toEqual(changed);
+        await service.save("book", "feat-edit");
+        const clean = await open();
+        await clean.service.importPack(await service.exportPack("book"));
+        expect(clean.service.get(one.entityId)?.entity).toEqual(changed);
+        expect(clean.service.get(two.entityId)?.entity).toEqual(two);
+        await service.setCatalog("2014");
+        expect(await repository.getAllSmallItems()).toEqual([]);
+        await service.setCatalog("2024", "book", false);
+        expect((await repository.getAllSmallItems()).map(item => item.url)).toEqual(["other:first"]);
+        repository.dispose();
+        await clean.db.close();
+        await db.close();
+    });
+
+    it("round trips equipment with ordered repeated categories, empty price and zero weight", async () => {
+        const { db, service } = await open();
+        const item: Extract<PackEntity, { kind: "equipment" }> = {
+            entityId: "book:rope", kind: "equipment", name: { ru: "Верёвка", en: "Rope" },
+            source: { name: "Книга", code: "BK", group: { name: "Основная", code: "Basic" }, pages: "5" },
+            data: { price: "", weight: 0, description: "Описание", categories: ["Инструмент", "", "Инструмент", "A\0B"], homebrew: false },
+        };
+        const empty: typeof item = { entityId: "book:other", kind: "equipment", name: { en: "Other" }, data: { description: "", categories: [] } };
+        await service.importPack(await encode(manifest("book"), [item, empty]));
+        expect(service.get(item.entityId)?.entity).toEqual(item);
+        expect(service.get(empty.entityId)?.entity).toEqual(empty);
+        expect(service.list({ kind: "equipment", minWeight: 0, maxWeight: 0, homebrew: false, categories: ["Инструмент"] })).toEqual([item]);
+        const repository = new PackEquipmentRepository(async () => service);
+        await repository.initialize();
+        expect((await repository.getFilteredSmallItems("rope", { sources: ["BK"], categories: ["Инструмент"] })).map(value => value.url)).toEqual([item.entityId]);
+        const current = (await repository.getFullItemByUrl(item.entityId))!;
+        const view = toFullViewModel("equipment", current) as any;
+        view.description.html = "Новое описание";
+        const edited = applyFullViewModel("equipment", current, view) as typeof current;
+        expect((await repository.putItem(edited, { originalUrl: current.url })).ok).toBe(true);
+        const expected = { ...item, data: { ...item.data, description: "Новое описание" } };
+        expect(service.get(item.entityId)?.entity).toEqual(expected);
+        await service.save("book", "equipment-edit");
+        const clean = await open();
+        await clean.service.importPack(await service.exportPack("book"));
+        expect(clean.service.get(item.entityId)?.entity).toEqual(expected);
+        expect(clean.service.get(empty.entityId)?.entity).toEqual(empty);
+        repository.dispose();
+        await clean.db.close();
+        await db.close();
+    });
+
+    it("round trips weapons and armor through the editor, SQL filters and publication", async () => {
+        const { db, service } = await open();
+        const weapon: Extract<PackEntity, { kind: "weapon" }> = {
+            entityId: "book:sword", kind: "weapon", name: { ru: "Клинок", en: "Blade" },
+            source: { name: "Книга", code: "BK", group: { name: "", code: "Basic" }, pages: "12" },
+            data: { type: { name: "Воинское рукопашное", order: 0 }, damage: { dice: "особая формула", type: "рубящий" },
+                price: "", weight: 0, homebrew: false, mastery2024: "sap", special: "", description: "", properties: [
+                    { name: "Лёгкое", entityId: "rules:light", distance: "", description: "" },
+                    { name: "Метательное", distance: "20/60", description: "Дальность\0текст" },
+                    { name: "Лёгкое", description: "Повтор" },
+                ] },
+        };
+        const armor: Extract<PackEntity, { kind: "armor" }> = {
+            entityId: "book:armor", kind: "armor", name: { en: "Armor" },
+            data: { type: { name: "Средний", order: 0 }, armorClass: "13 + модификатор Ловкости (макс. 2)",
+                price: "", weight: 0, disadvantage: false, requirement: 0, description: "", duration: "1 мин / 2 мин" },
+        };
+        await service.importPack(await encode(manifest("book", "2024", ["rules"]), [weapon, armor]));
+        expect(service.get(weapon.entityId)?.entity).toEqual(weapon);
+        expect(service.get(armor.entityId)?.entity).toEqual(armor);
+        expect(service.list({ kind: "weapon", weaponTypes: [weapon.data.type.name], damageDice: ["особая формула"], damageTypes: ["рубящий"], masteries: ["sap"], minWeight: 0, maxWeight: 0, homebrew: false })).toEqual([weapon]);
+        expect(service.list({ kind: "armor", armorTypes: ["Средний"], stealthDisadvantage: false, minStrength: 0, maxStrength: 0 })).toEqual([armor]);
+        const weapons = new PackWeaponRepository(async () => service);
+        const armors = new PackArmorRepository(async () => service);
+        await weapons.initialize();
+        await armors.initialize();
+        const currentWeapon = (await weapons.getFullItemByUrl(weapon.entityId))!;
+        const weaponView = toFullViewModel("arsenal", currentWeapon) as any;
+        weaponView.price = "1 зм";
+        const editedWeapon = applyFullViewModel("arsenal", currentWeapon, weaponView) as typeof currentWeapon;
+        expect((await weapons.putItem(editedWeapon, { originalUrl: currentWeapon.url })).ok).toBe(true);
+        const currentArmor = (await armors.getFullItemByUrl(armor.entityId))!;
+        const armorView = toFullViewModel("armory", currentArmor) as any;
+        armorView.price = "2 зм";
+        const editedArmor = applyFullViewModel("armory", currentArmor, armorView) as typeof currentArmor;
+        expect((await armors.putItem(editedArmor, { originalUrl: currentArmor.url })).ok).toBe(true);
+        const expectedWeapon = { ...weapon, data: { ...weapon.data, price: "1 зм" } };
+        const expectedArmor = { ...armor, data: { ...armor.data, price: "2 зм" } };
+        expect(service.get(weapon.entityId)?.entity).toEqual(expectedWeapon);
+        expect(service.get(armor.entityId)?.entity).toEqual(expectedArmor);
+        await service.save("book", "weapons-and-armor");
+        const clean = await open();
+        await clean.service.importPack(await service.exportPack("book"));
+        expect(clean.service.get(weapon.entityId)?.entity).toEqual(expectedWeapon);
+        expect(clean.service.get(armor.entityId)?.entity).toEqual(expectedArmor);
+        weapons.dispose(); armors.dispose();
+        await clean.db.close();
+        await db.close();
+    });
+
+    it("rejects edition-2024 weapon mastery in a 2014 pack", async () => {
+        const { db, service } = await open();
+        await service.createPack(manifest("old", "2014"));
+        const weapon: Extract<PackEntity, { kind: "weapon" }> = {
+            entityId: "old:sword", kind: "weapon", name: { en: "Sword" },
+            data: { type: { name: "" }, damage: { type: "" }, price: "", weight: 0, properties: [], mastery2024: "sap" },
+        };
+        await expect(service.edit(weapon)).rejects.toThrow(/2024/i);
+        expect(service.get("old:sword")).toBeUndefined();
+        await expect(encode(manifest("old", "2014"), [weapon])).rejects.toThrow(/2024/i);
+        await db.close();
+    });
+    it("connects the spellbook projection and editor to the visible catalog and publishes edits", async () => {
+        const { db, service } = await open();
+        const original = spell("story");
+        original.name = { en: "Spark" };
+        original.data.components = {};
+        delete original.data.upper;
+        original.data.classes = [{ entityId: "classes:wizard", icon: "", class: "wizard" }];
+        await service.importPack(await encode(manifest("story", "2024", ["classes"]), [original]));
+        await service.importPack(await encode(manifest("other"), [spell("other")]));
+        const repository = new PackSpellbookRepository(async () => service);
+        await repository.initialize();
+        let notifications = 0;
+        repository.subscribeExternalChanges(() => notifications++);
+        expect((await repository.getFilteredSmallItems("spark", { levels: [0], schools: ["Эвокация"], sources: ["BK"] })).map(item => item.url))
+            .toEqual(["other:spark", "story:spark"]);
+        expect((await repository.getFilteredSmallItems("spark", { levels: [0], schools: ["Эвокация"], sources: ["BK"], classes: ["classes:wizard"] })).map(item => item.url)).toEqual(["story:spark"]);
+        expect(await repository.getFilteredSmallItems("spark", { levels: [0], schools: ["Эвокация"], sources: ["BK"], classes: ["other:wizard"] })).toEqual([]);
+        const firstPage = await repository.getSmallItemsPage(null, { offset: 0, limit: 1 });
+        const secondPage = await repository.getSmallItemsPage(null, { offset: 1, limit: 1 });
+        expect(firstPage.hasMore).toBe(true);
+        expect(secondPage.hasMore).toBe(false);
+        expect(new Set([...firstPage.items, ...secondPage.items].map(item => item.url))).toEqual(new Set(["other:spark", "story:spark"]));
+        expect(await repository.getFullItemByName("Spark")).toBeNull();
+        const current = (await repository.getFullItemByUrl("story:spark"))!;
+        const view = toFullViewModel("spellbook", current);
+        const edited = applyFullViewModel("spellbook", current, view) as typeof current;
+        edited.level = 4;
+        expect(await repository.putItem(edited, { originalUrl: current.url, originalOrigin: "pack" })).toEqual({ ok: true });
+        const saved = service.get("story:spark")!.entity as typeof original;
+        expect(saved).toEqual({ ...original, data: { ...original.data, level: 4 } });
+        expect((await repository.getFilteredSmallItems("spark", { levels: [4], schools: ["Эвокация"], sources: ["BK"] })).map(item => item.url)).toEqual(["story:spark"]);
+        expect((await repository.putItem(edited, { originalUrl: current.url })).ok).toBe(false);
+        await repository.favorites.set("spellbook", "story:spark", true);
+        expect(repository.favorites.listUrls("spellbook")).toEqual(["story:spark"]);
+        expect((await repository.getFavoriteSmallItems(null)).map(item => item.url)).toEqual(["story:spark"]);
+        await service.save("story", "spellbook-edit");
+        const exported = await service.exportPack("story");
+        const clean = await open();
+        await clean.service.importPack(exported);
+        expect(clean.service.get("story:spark")?.entity).toEqual(saved);
+        await service.setCatalog("2014");
+        expect(repository.favorites.listUrls("spellbook")).toEqual([]);
+        expect(await repository.getFullItemByUrl("story:spark")).toBeNull();
+        expect(await repository.getAllSmallItems()).toEqual([]);
+        await service.setCatalog("2024", "story", false);
+        expect(await repository.getFullItemByUrl("story:spark")).toBeNull();
+        expect((await repository.putItem({ ...edited, url: "story:new" })).ok).toBe(false);
+        expect(notifications).toBeGreaterThanOrEqual(3);
+        repository.dispose();
+        await clean.db.close();
+        await db.close();
+    });
+
+    it("can explicitly set false, empty text and empty lists on a spell with absent fields", async () => {
+        const { db, service } = await open();
+        const original = spell("book");
+        original.data.components = {};
+        delete original.data.upper;
+        delete original.data.classes;
+        delete original.data.subclasses;
+        await service.importPack(await encode(manifest("book"), [original]));
+        const repo = new PackSpellbookRepository(async () => service);
+        await repo.initialize();
+        const current = (await repo.getFullItemByUrl(original.entityId))!;
+        const view = toFullViewModel("spellbook", current) as any;
+        expect(view.components.verbal).toBeUndefined();
+        expect(view.higherLevels).toBeUndefined();
+        expect(view.classes).toBeUndefined();
+        view.components.verbal = false;
+        view.higherLevels = { html: "" };
+        view.classes = [];
+        const edited = applyFullViewModel("spellbook", current, view) as typeof current;
+        expect((await repo.putItem(edited, { originalUrl: current.url })).ok).toBe(true);
+        const result = service.get(original.entityId)!.entity as typeof original;
+        expect(result.data.components).toStrictEqual({ v: false });
+        expect(result.data.upper).toBe("");
+        expect(result.data.classes).toStrictEqual([]);
+        expect(result.data.subclasses).toBeUndefined();
+        await service.save("book", "spell-empty");
+        const clean = await open();
+        await clean.service.importPack(await service.exportPack("book"));
+        expect(clean.service.get(original.entityId)?.entity).toStrictEqual(result);
+        repo.dispose(); await clean.db.close(); await db.close();
+    });
+
+    it("creates spells only in the visible pack and rejects an existing full ID", async () => {
+        const { db, service } = await open();
+        await service.createPack(manifest("draft"));
+        const repository = new PackSpellbookRepository(async () => service);
+        await repository.initialize();
+        const empty = repository.createEmptyFullItem();
+        const created = { ...empty, url: "draft:new", name: { rus: "Новое", eng: "" }, school: "Школа" };
+        expect(await repository.putItem(created)).toEqual({ ok: true });
+        expect((await repository.putItem(created)).ok).toBe(false);
+        expect((await repository.getFullItemByUrl("draft:new"))?.name.rus).toBe("Новое");
+        repository.dispose();
+        await db.close();
+    });
+
+    it("keeps per-occurrence class metadata when links are reordered", async () => {
+        const { db, service } = await open();
+        await service.createPack(manifest("draft", "2024", ["classes"]));
+        const original = spell("draft");
+        original.data.classes = [
+            { entityId: "classes:wizard", icon: "", class: "first" },
+            { entityId: "classes:bard", label: "Бард", icon: "lute" },
+            { entityId: "classes:wizard", label: "Другой", class: "last" },
+        ];
+        await service.edit(original);
+        const repository = new PackSpellbookRepository(async () => service);
+        await repository.initialize();
+        const current = (await repository.getFullItemByUrl(original.entityId))!;
+        const view = toFullViewModel("spellbook", current) as any;
+        view.classes = [view.classes[2], view.classes[0], view.classes[1]];
+        const edited = applyFullViewModel("spellbook", current, view) as typeof current;
+        expect((await repository.putItem(edited, { originalUrl: current.url })).ok).toBe(true);
+        expect((service.get(original.entityId)!.entity as typeof original).data.classes).toEqual([
+            original.data.classes[2], original.data.classes[0], original.data.classes[1],
+        ]);
+        repository.dispose();
+        await db.close();
+    });
     it("cleans deleted pack artifacts after restart while retaining the backup generation", async () => {
         const { db, service, storage } = await open();
         await service.importPack(await encode(manifest("story"), [note("story", "saved")]));
@@ -473,10 +930,15 @@ describe("SQLite v2 content packs", () => {
         expect(service.get("story:spark")?.entity).toEqual(startingSpell);
         await service.setCatalog("2024", "other", false);
         expect(service.list({ kind: "spell", minLevel: 0, maxLevel: 0, classId: "classes:wizard" })).toEqual([startingSpell]);
+        expect(service.list({ kind: "spell", levels: [0], schools: ["Эвокация"], classId: "classes:wizard", search: "иск" })).toEqual([startingSpell]);
+        expect(service.list({ kind: "spell", levels: [0], schools: ["Эвокация"], classId: "classes:wizard", search: "SPARK" })).toEqual([startingSpell]);
+        expect(service.list({ kind: "spell", levels: [0], schools: ["Эвокация"], classId: "other:wizard" })).toEqual([]);
         expect(service.resolve("other:spark").status).toBe("disabled");
 
         await changeSpell(service, 4);
         expect(service.list({ kind: "spell", maxLevel: 0 })).toEqual([]);
+        expect(service.list({ kind: "spell", levels: [0], schools: ["Эвокация"], classId: "classes:wizard" })).toEqual([]);
+        expect(service.list({ kind: "spell", levels: [4], schools: ["Эвокация"], classId: "classes:wizard", search: "spark" })).toHaveLength(1);
         expect(service.list({ kind: "spell", minLevel: 4 })[0]?.entityId).toBe("story:spark");
         const editedMarkdown = `${startingNote.data.markdown}\n\nОбновлено. ![Бой](dnd:story:battle)`;
         await service.edit(note("story", editedMarkdown), service.get("story:note")!.revision);

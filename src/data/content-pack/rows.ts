@@ -1,6 +1,11 @@
+import { readArtifact, writeArtifact } from "./artifactRows";
+import { readRaceData, writeRaceData } from "./raceRows";
 import type { Database, SqlValue } from "sql.js";
 import { referencesOf } from "../../domain/content-pack/references";
-import type { PackEntity } from "../../domain/content-pack/schemas";
+import { entityIdSchema, type PackEntity } from "../../domain/content-pack/schemas";
+import { readMonster, writeMonster } from "./monsterRows";
+import { readBackground, writeBackground } from "./backgroundRows";
+import { readClassData, writeClassData } from "./classRows";
 
 type Key = [packId: string, localId: string];
 type Source = NonNullable<PackEntity["source"]>;
@@ -36,6 +41,39 @@ interface EntityRow {
     higher_levels: string | null;
     has_classes: number;
     has_subclasses: number;
+    feat_requirements: string;
+    feat_description: string;
+    feat_homebrew: number | null;
+    equipment_price: string | null;
+    equipment_weight: number | null;
+    equipment_description: string;
+    equipment_homebrew: number | null;
+    equipment_categories: string;
+    weapon_type: string;
+    weapon_type_order: number | null;
+    weapon_damage_dice: string | null;
+    weapon_damage_type: string;
+    weapon_price: string;
+    weapon_weight: number;
+    weapon_description: string | null;
+    weapon_special: string | null;
+    weapon_homebrew: number | null;
+    weapon_properties: string;
+    weapon_mastery: string | null;
+    armor_type: string;
+    armor_type_order: number | null;
+    armor_class: string;
+    armor_price: string;
+    armor_weight: number;
+    armor_description: string;
+    armor_disadvantage: number | null;
+    armor_requirement: number | null;
+    armor_duration: string;
+    rule_order: number;
+    rule_description: string | null;
+    rule_group: string | null;
+    rule_icon: string | null;
+    condition_code: string | null;
     scene_description: string | null;
     campaign_name: string | null;
     markdown: string;
@@ -53,6 +91,7 @@ interface LinkRow {
     label: string | null;
     icon: string | null;
     class: string | null;
+    ordinal: number;
 }
 
 function splitId(entityId: string): Key {
@@ -86,7 +125,7 @@ function sqlText(value: SqlValue): SqlValue {
     return typeof value === "string" && value.includes("\0") ? encoder.encode(value) : value;
 }
 
-function toEntity(row: EntityRow): PackEntity {
+function toEntity(row: EntityRow, db: Database): PackEntity {
     const source: Source | undefined = row.source_name === null ? undefined : present({
         name: row.source_name,
         code: row.source_code ?? undefined,
@@ -114,6 +153,37 @@ function toEntity(row: EntityRow): PackEntity {
     }));
 
     switch (row.kind) {
+        case "magic-item": {
+            const data = readArtifact(db, row.pack_id, row.local_id);
+            if (!data) throw new Error(`Missing magic item row: ${shared.entityId}`);
+            return { ...shared, kind: "magic-item", data };
+        }
+        case "race":
+        case "subrace": {
+            const data = readRaceData(db, [row.pack_id, row.local_id], row.kind);
+            if (!data) throw new Error(`Missing race row: ${shared.entityId}`);
+            return { ...shared, kind: row.kind, data } as PackEntity;
+        }
+        case "monster": {
+            const data = readMonster(db, row.pack_id, row.local_id);
+            if (!data) throw new Error(`Missing monster row: ${shared.entityId}`);
+            return { ...shared, kind: row.kind, data };
+        }
+        case "background": {
+            const data = readBackground(db, row.pack_id, row.local_id);
+            if (!data) throw new Error(`Missing background row: ${shared.entityId}`);
+            return { ...shared, kind: row.kind, data };
+        }
+        case "class": {
+            const data = readClassData(db, [row.pack_id, row.local_id]);
+            if (!data || "parentId" in data) throw new Error(`Missing class row: ${shared.entityId}`);
+            return { ...shared, kind: row.kind, data };
+        }
+        case "subclass": {
+            const data = readClassData(db, [row.pack_id, row.local_id]);
+            if (!data || !("parentId" in data)) throw new Error(`Missing subclass row: ${shared.entityId}`);
+            return { ...shared, kind: row.kind, data };
+        }
         case "spell":
             return { ...shared, kind: row.kind, data: present({
                 level: row.level, school: row.school, additionalType: row.additional_type ?? undefined,
@@ -132,6 +202,49 @@ function toEntity(row: EntityRow): PackEntity {
                 trackId: byRole("scene.track")[0]?.entityId,
                 encounterIds: byRole("scene.encounter").map(ref => ref.entityId),
             }) };
+        case "feat":
+            return { ...shared, kind: row.kind, data: present({
+                requirements: row.feat_requirements, description: row.feat_description, homebrew: flag(row.feat_homebrew),
+            }) };
+        case "equipment":
+            return { ...shared, kind: row.kind, data: present({
+                price: row.equipment_price ?? undefined, weight: row.equipment_weight ?? undefined,
+                description: row.equipment_description, categories: JSON.parse(row.equipment_categories) as string[],
+                homebrew: flag(row.equipment_homebrew),
+            }) };
+        case "weapon": {
+            const properties = JSON.parse(row.weapon_properties) as Array<{ name: string; description: string; distance: string | null; position: number }>;
+            const propertyRefs = byRole("weapon.property");
+            return { ...shared, kind: row.kind, data: present({
+                type: present({ name: row.weapon_type, order: row.weapon_type_order ?? undefined }),
+                damage: present({ dice: row.weapon_damage_dice ?? undefined, type: row.weapon_damage_type }),
+                price: row.weapon_price, weight: row.weapon_weight, homebrew: flag(row.weapon_homebrew),
+                special: row.weapon_special ?? undefined, description: row.weapon_description ?? undefined,
+                mastery2024: row.weapon_mastery ?? undefined,
+                properties: properties.map(property => present({ name: property.name, description: property.description,
+                    distance: property.distance ?? undefined, entityId: propertyRefs.find(ref => ref.ordinal === property.position)?.entityId })),
+            }) };
+        }
+        case "armor":
+            return { ...shared, kind: row.kind, data: present({
+                type: present({ name: row.armor_type, order: row.armor_type_order ?? undefined }),
+                armorClass: row.armor_class, price: row.armor_price, weight: row.armor_weight,
+                description: row.armor_description, disadvantage: flag(row.armor_disadvantage),
+                requirement: row.armor_requirement ?? undefined, duration: row.armor_duration,
+            }) };
+        case "rule-group":
+            return { ...shared, kind: row.kind, data: present({ order: row.rule_order,
+                description: row.rule_description ?? undefined, group: row.rule_group ?? undefined,
+                icon: row.rule_icon ?? undefined, parentId: byRole("rule.parent")[0]?.entityId }) };
+        case "rule":
+            return { ...shared, kind: row.kind, data: present({ order: row.rule_order,
+                description: row.rule_description ?? undefined, group: row.rule_group ?? undefined,
+                icon: row.rule_icon ?? undefined, groupId: (byRole("rule.group")[0] ?? byRole("rule.parent")[0])?.entityId }) };
+        case "condition":
+            return { ...shared, kind: row.kind, data: present({ order: row.rule_order,
+                description: row.rule_description ?? undefined, group: row.rule_group ?? undefined,
+                icon: row.rule_icon ?? undefined, code: row.condition_code ?? undefined,
+                groupId: (byRole("rule.group")[0] ?? byRole("rule.parent")[0])?.entityId }) };
         case "note":
             return { ...shared, kind: row.kind, data: { markdown: row.markdown } };
         case "track":
@@ -150,7 +263,7 @@ function toEntity(row: EntityRow): PackEntity {
     }
 }
 
-function readRows(db: Database, from: "entities" | "catalog_entities", where: string[], values: SqlValue[]): PackEntity[] {
+function readRows(db: Database, from: "entities" | "catalog_entities", where: string[], values: SqlValue[], page?: { offset: number; limit: number }): PackEntity[] {
     const stmt = db.prepare(`
         SELECT e.pack_id, e.local_id, e.kind,
                CAST(e.name_ru AS BLOB) AS name_ru, CAST(e.name_en AS BLOB) AS name_en,
@@ -163,16 +276,40 @@ function readRows(db: Database, from: "entities" | "catalog_entities", where: st
                CAST(sp.duration AS BLOB) AS duration, sp.verbal, sp.somatic, CAST(sp.material AS BLOB) AS material,
                sp.concentration, sp.ritual, CAST(sp.description AS BLOB) AS spell_description,
                CAST(sp.higher_levels AS BLOB) AS higher_levels, sp.has_classes, sp.has_subclasses,
+               CAST(ft.prerequisite_text AS BLOB) AS feat_requirements, CAST(ft.description AS BLOB) AS feat_description,
+               ft.homebrew AS feat_homebrew,
+               CAST(eq.price_text AS BLOB) AS equipment_price, eq.weight_lb AS equipment_weight,
+               CAST(eq.description AS BLOB) AS equipment_description, eq.homebrew AS equipment_homebrew,
+               (SELECT json_group_array(category) FROM (
+                   SELECT category FROM equipment_categories AS ec
+                   WHERE ec.pack_id = e.pack_id AND ec.local_id = e.local_id ORDER BY ec.position
+               )) AS equipment_categories,
+               CAST(w.weapon_type AS BLOB) AS weapon_type, w.weapon_type_order, CAST(w.damage_dice AS BLOB) AS weapon_damage_dice,
+               CAST(w.damage_type AS BLOB) AS weapon_damage_type, CAST(w.price_text AS BLOB) AS weapon_price,
+               w.weight_lb AS weapon_weight, CAST(w.description AS BLOB) AS weapon_description,
+               CAST(w.special AS BLOB) AS weapon_special, w.homebrew AS weapon_homebrew,
+               CAST(wm.mastery_code AS BLOB) AS weapon_mastery,
+               (SELECT json_group_array(json_object('name', name, 'description', description, 'distance', distance, 'position', position))
+                  FROM (SELECT name, description, distance, position FROM weapon_properties wp
+                        WHERE wp.pack_id = e.pack_id AND wp.local_id = e.local_id ORDER BY wp.position)) AS weapon_properties,
+               CAST(ar.armor_type AS BLOB) AS armor_type, ar.armor_type_order, CAST(ar.ac_text AS BLOB) AS armor_class,
+               CAST(ar.price_text AS BLOB) AS armor_price, ar.weight_lb AS armor_weight, CAST(ar.description AS BLOB) AS armor_description,
+               ar.stealth_disadvantage AS armor_disadvantage, ar.strength_requirement AS armor_requirement,
+               CAST(ar.donning_time AS BLOB) AS armor_duration,
+               coalesce(rg.sort_order, r.sort_order, c.sort_order) AS rule_order,
+               CAST(coalesce(rg.description, r.description, c.description) AS BLOB) AS rule_description,
+               CAST(coalesce(rg.group_text, r.group_text, c.group_text) AS BLOB) AS rule_group,
+               CAST(coalesce(rg.icon, r.icon, c.icon) AS BLOB) AS rule_icon, CAST(c.code AS BLOB) AS condition_code,
                CAST(sc.description AS BLOB) AS scene_description, CAST(sc.campaign_name AS BLOB) AS campaign_name,
                CAST(n.markdown AS BLOB) AS markdown, CAST(t.atmosphere AS BLOB) AS atmosphere, t.loop,
                CAST(a.file_name AS BLOB) AS file_name, a.media_type, a.byte_length,
                (
                    SELECT json_group_array(json_object(
                        'role', role, 'entityId', to_pack_id || ':' || to_local_id,
-                       'label', label, 'icon', icon, 'class', class
+                       'label', label, 'icon', icon, 'class', class, 'ordinal', ordinal
                    ))
                    FROM (
-                       SELECT role, to_pack_id, to_local_id, label, icon, class
+                       SELECT role, to_pack_id, to_local_id, label, icon, class, ordinal
                        FROM entity_refs AS ref
                        WHERE ref.from_pack_id = e.pack_id AND ref.from_local_id = e.local_id
                          AND ref.role NOT IN ('markdown.link', 'markdown.embed')
@@ -182,16 +319,27 @@ function readRows(db: Database, from: "entities" | "catalog_entities", where: st
         FROM ${from} AS e
         LEFT JOIN sources AS src ON src.pack_id = e.pack_id AND src.source_id = e.source_id
         LEFT JOIN spells AS sp USING (pack_id, local_id)
+        LEFT JOIN feats AS ft USING (pack_id, local_id)
+        LEFT JOIN equipment AS eq USING (pack_id, local_id)
+        LEFT JOIN weapons AS w USING (pack_id, local_id)
+        LEFT JOIN weapon_masteries_2024 AS wm USING (pack_id, local_id)
+        LEFT JOIN armor AS ar USING (pack_id, local_id)
+        LEFT JOIN magic_items AS mi USING (pack_id, local_id)
+        LEFT JOIN monsters AS m USING (pack_id, local_id)
+        LEFT JOIN rule_groups AS rg USING (pack_id, local_id)
+        LEFT JOIN rules AS r USING (pack_id, local_id)
+        LEFT JOIN conditions AS c USING (pack_id, local_id)
         LEFT JOIN scenes AS sc USING (pack_id, local_id)
         LEFT JOIN notes AS n USING (pack_id, local_id)
         LEFT JOIN tracks AS t USING (pack_id, local_id)
         LEFT JOIN assets AS a USING (pack_id, local_id)
-        WHERE e.kind IN ('spell','scene','note','track','asset')
+        WHERE e.kind IN ('spell','feat','equipment','weapon','armor','magic-item','race','subrace','monster','background','class','subclass','rule-group','rule','condition','scene','note','track','asset')
           ${where.map(condition => `AND (${condition})`).join("\n")}
-        ORDER BY e.pack_id, e.local_id
+        ORDER BY ${page ? "sp.level, e.search_name_ru, e.search_name_en, e.pack_id, e.local_id" : "e.pack_id, e.local_id"}
+        ${page ? "LIMIT ? OFFSET ?" : ""}
     `);
     try {
-        stmt.bind(values.map(sqlText));
+        stmt.bind([...values.map(sqlText), ...(page ? [page.limit, page.offset] : [])]);
         const entities: PackEntity[] = [];
         while (stmt.step()) {
             const row = stmt.getAsObject();
@@ -199,7 +347,7 @@ function readRows(db: Database, from: "entities" | "catalog_entities", where: st
                 const value = row[key];
                 if (value instanceof Uint8Array) row[key] = decoder.decode(value);
             }
-            entities.push(toEntity(row as unknown as EntityRow));
+            entities.push(toEntity(row as unknown as EntityRow, db));
         }
         return entities;
     } finally {
@@ -229,9 +377,36 @@ export interface CatalogFilter {
     source?: string;
     search?: string;
     classId?: string;
+    classIds?: readonly string[];
+    parentClassId?: string;
+    parentRaceId?: string;
     levels?: readonly number[];
     schools?: readonly string[];
     sources?: readonly string[];
+    sourceLabels?: readonly string[];
+    minWeight?: number;
+    maxWeight?: number;
+    homebrew?: boolean | null;
+    categories?: readonly string[];
+    weaponTypes?: readonly string[];
+    artifactTypes?: readonly string[];
+    artifactRarities?: readonly string[];
+    damageTypes?: readonly string[];
+    damageDice?: readonly string[];
+    masteries?: readonly string[];
+    armorTypes?: readonly string[];
+    monsterTypes?: readonly string[];
+    challengeRatings?: readonly string[];
+    minChallenge?: number;
+    maxChallenge?: number;
+    damageImmunities?: readonly string[];
+    diceTypes?: readonly string[];
+    raceTypes?: readonly string[];
+    raceAbilities?: readonly string[];
+    stealthDisadvantage?: boolean | null;
+    minStrength?: number;
+    maxStrength?: number;
+    page?: { offset: number; limit: number };
 }
 
 export function listCatalog(db: Database, filter: CatalogFilter = {}): PackEntity[] {
@@ -252,22 +427,91 @@ export function listCatalog(db: Database, filter: CatalogFilter = {}): PackEntit
     if (filter.minLevel !== undefined) add("sp.level >= ?", filter.minLevel);
     if (filter.maxLevel !== undefined) add("sp.level <= ?", filter.maxLevel);
     if (filter.school !== undefined) add("sp.school = CAST(? AS TEXT)", filter.school);
+    if (filter.minChallenge !== undefined) add("m.challenge_rating >= ?", filter.minChallenge);
+    if (filter.maxChallenge !== undefined) add("m.challenge_rating <= ?", filter.maxChallenge);
+    if (filter.damageImmunities?.length) {
+        add(`EXISTS (SELECT 1 FROM monster_ordered_values mv WHERE mv.pack_id=e.pack_id AND mv.local_id=e.local_id
+            AND mv.category='damageImmunities' AND mv.name IN (${filter.damageImmunities.map(() => "CAST(? AS TEXT)").join(", ")}))`, ...filter.damageImmunities);
+    }
+    const weight = "CASE e.kind WHEN 'equipment' THEN eq.weight_lb WHEN 'weapon' THEN w.weight_lb WHEN 'armor' THEN ar.weight_lb END";
+    if (filter.minWeight !== undefined) add(`${weight} >= ?`, filter.minWeight);
+    if (filter.maxWeight !== undefined) add(`${weight} <= ?`, filter.maxWeight);
+    if (filter.minStrength !== undefined) add("ar.strength_requirement >= ?", filter.minStrength);
+    if (filter.maxStrength !== undefined) add("ar.strength_requirement <= ?", filter.maxStrength);
+    if (filter.stealthDisadvantage !== undefined) {
+        if (filter.stealthDisadvantage === null) add("ar.stealth_disadvantage IS NULL");
+        else add("ar.stealth_disadvantage = ?", Number(filter.stealthDisadvantage));
+    }
+    if (filter.homebrew !== undefined) {
+        const column = "CASE e.kind WHEN 'feat' THEN ft.homebrew WHEN 'equipment' THEN eq.homebrew WHEN 'weapon' THEN w.homebrew END";
+        if (filter.homebrew === null) add(`${column} IS NULL`);
+        else add(`${column} = ?`, Number(filter.homebrew));
+    }
+    if (filter.categories?.length) {
+        add(`EXISTS (SELECT 1 FROM equipment_categories ec WHERE ec.pack_id = e.pack_id AND ec.local_id = e.local_id
+            AND ec.category IN (${filter.categories.map(() => "CAST(? AS TEXT)").join(", ")}))`, ...filter.categories);
+    }
     if (filter.source !== undefined) add("src.code = CAST(? AS TEXT) OR src.name = CAST(? AS TEXT)", filter.source, filter.source);
     if (filter.search) {
         const query = normalizedName(filter.search);
         add("instr(e.search_name_ru, CAST(? AS TEXT)) > 0 OR instr(e.search_name_en, CAST(? AS TEXT)) > 0", query, query);
     }
     if (filter.classId) {
+        entityIdSchema.parse(filter.classId);
         add(`EXISTS (
             SELECT 1 FROM entity_refs AS ref
             WHERE ref.from_pack_id = e.pack_id AND ref.from_local_id = e.local_id
               AND ref.role = 'spell.class' AND ref.to_pack_id = ? AND ref.to_local_id = ?
         )`, ...splitId(filter.classId));
     }
+    if (filter.classIds?.length) {
+        const ids = filter.classIds.map(id => splitId(entityIdSchema.parse(id)));
+        add(`EXISTS (
+            SELECT 1 FROM entity_refs AS ref
+            WHERE ref.from_pack_id = e.pack_id AND ref.from_local_id = e.local_id
+              AND ref.role = 'spell.class'
+              AND (${ids.map(() => "(ref.to_pack_id = ? AND ref.to_local_id = ?)").join(" OR ")})
+        )`, ...ids.flat());
+    }
+    if (filter.parentClassId) {
+        add(`EXISTS (SELECT 1 FROM entity_refs ref WHERE ref.from_pack_id=e.pack_id AND ref.from_local_id=e.local_id
+            AND ref.role='subclass.class' AND ref.to_pack_id=? AND ref.to_local_id=?)`, ...splitId(entityIdSchema.parse(filter.parentClassId)));
+    }
+    if (filter.parentRaceId) {
+        add(`EXISTS (SELECT 1 FROM entity_refs ref WHERE ref.from_pack_id=e.pack_id AND ref.from_local_id=e.local_id
+            AND ref.role='subrace.race' AND ref.to_pack_id=? AND ref.to_local_id=?)`, ...splitId(entityIdSchema.parse(filter.parentRaceId)));
+    }
     addSet("sp.level", filter.levels);
     addSet("sp.school", filter.schools);
     addSet("coalesce(src.code, src.name)", filter.sources);
-    return readRows(db, "catalog_entities", where, values);
+    addSet("coalesce(src.code, src.name, '') || CASE WHEN coalesce(e.source_group_code, '') <> 'Basic' THEN '*' ELSE '' END", filter.sourceLabels);
+    addSet("w.weapon_type", filter.weaponTypes);
+    addSet("mi.item_type", filter.artifactTypes);
+    addSet("mi.rarity_short", filter.artifactRarities);
+    addSet("w.damage_type", filter.damageTypes);
+    addSet("w.damage_dice", filter.damageDice);
+    addSet("wm.mastery_code", filter.masteries);
+    addSet("ar.armor_type", filter.armorTypes);
+    addSet("m.creature_type", filter.monsterTypes);
+    addSet("m.challenge_text", filter.challengeRatings);
+    if (filter.raceTypes?.length) {
+        const placeholders = filter.raceTypes.map(() => "CAST(? AS TEXT)").join(", ");
+        add(`EXISTS (SELECT 1 FROM races r WHERE r.pack_id=e.pack_id AND r.local_id=e.local_id AND r.creature_type IN (${placeholders}))
+            OR EXISTS (SELECT 1 FROM subraces sr WHERE sr.pack_id=e.pack_id AND sr.local_id=e.local_id AND sr.creature_type IN (${placeholders}))`, ...filter.raceTypes, ...filter.raceTypes);
+    }
+    if (filter.raceAbilities?.length) {
+        add(`EXISTS (SELECT 1 FROM race_ordered_values rv WHERE rv.pack_id=e.pack_id AND rv.local_id=e.local_id AND rv.category='ability'
+            AND rv.text1 IN (${filter.raceAbilities.map(() => "CAST(? AS TEXT)").join(", ")}))`, ...filter.raceAbilities);
+    }
+    if (filter.diceTypes?.length) {
+        add(`EXISTS (SELECT 1 FROM classes cl WHERE cl.pack_id=e.pack_id AND cl.local_id=e.local_id AND cl.dice_text IN (${filter.diceTypes.map(() => "CAST(? AS TEXT)").join(", ")}))
+            OR EXISTS (SELECT 1 FROM subclasses sc2 WHERE sc2.pack_id=e.pack_id AND sc2.local_id=e.local_id AND sc2.dice_text IN (${filter.diceTypes.map(() => "CAST(? AS TEXT)").join(", ")}))`, ...filter.diceTypes, ...filter.diceTypes);
+    }
+    if (filter.page && (!Number.isSafeInteger(filter.page.offset) || filter.page.offset < 0
+        || !Number.isSafeInteger(filter.page.limit) || filter.page.limit < 1)) {
+        throw new Error("Недопустимые параметры страницы каталога.");
+    }
+    return readRows(db, "catalog_entities", where, values, filter.page);
 }
 
 function sourceId(db: Database, packId: string, source?: Source): number | null {
@@ -286,9 +530,16 @@ function sourceId(db: Database, packId: string, source?: Source): number | null 
 }
 
 function writeType(db: Database, key: Key, entity: PackEntity) {
-    let table: "spells" | "scenes" | "notes" | "tracks" | "assets";
+    let table: "spells" | "feats" | "equipment" | "weapons" | "armor" | "rule_groups" | "rules" | "conditions" | "scenes" | "notes" | "tracks" | "assets";
     let fields: Record<string, SqlValue>;
     switch (entity.kind) {
+        case "magic-item": writeArtifact(db, key[0], key[1], entity.data); return;
+        case "race":
+        case "subrace": writeRaceData(db, key, entity.kind, entity.data); return;
+        case "monster": writeMonster(db, key[0], key[1], entity.data); return;
+        case "background": writeBackground(db, key[0], key[1], entity.data); return;
+        case "class":
+        case "subclass": writeClassData(db, key, entity.kind, entity.data); return;
         case "spell": {
             const spell = entity.data;
             table = "spells";
@@ -306,6 +557,38 @@ function writeType(db: Database, key: Key, entity: PackEntity) {
         case "scene":
             table = "scenes";
             fields = { description: entity.data.description ?? null, campaign_name: entity.data.campaignName ?? null };
+            break;
+        case "feat":
+            table = "feats";
+            fields = { prerequisite_text: entity.data.requirements, description: entity.data.description,
+                homebrew: sqlFlag(entity.data.homebrew) };
+            break;
+        case "equipment":
+            table = "equipment";
+            fields = { price_text: entity.data.price ?? null, weight_lb: entity.data.weight ?? null,
+                description: entity.data.description, homebrew: sqlFlag(entity.data.homebrew) };
+            break;
+        case "weapon":
+            table = "weapons";
+            fields = { weapon_type: entity.data.type.name, weapon_type_order: entity.data.type.order ?? null,
+                damage_dice: entity.data.damage.dice ?? null, damage_type: entity.data.damage.type,
+                price_text: entity.data.price, weight_lb: entity.data.weight, homebrew: sqlFlag(entity.data.homebrew),
+                special: entity.data.special ?? null, description: entity.data.description ?? null };
+            break;
+        case "armor":
+            table = "armor";
+            fields = { armor_type: entity.data.type.name, armor_type_order: entity.data.type.order ?? null,
+                ac_text: entity.data.armorClass, price_text: entity.data.price, weight_lb: entity.data.weight,
+                description: entity.data.description, stealth_disadvantage: sqlFlag(entity.data.disadvantage),
+                strength_requirement: entity.data.requirement ?? null, donning_time: entity.data.duration };
+            break;
+        case "rule-group":
+        case "rule":
+        case "condition":
+            table = entity.kind === "rule-group" ? "rule_groups" : entity.kind === "rule" ? "rules" : "conditions";
+            fields = { sort_order: entity.data.order, description: entity.data.description ?? null,
+                group_text: entity.data.group ?? null, icon: entity.data.icon ?? null,
+                ...(entity.kind === "condition" ? { code: entity.data.code ?? null } : {}) };
             break;
         case "note":
             table = "notes";
@@ -328,6 +611,24 @@ function writeType(db: Database, key: Key, entity: PackEntity) {
         ON CONFLICT (pack_id, local_id) DO UPDATE SET
             ${columns.map(column => `${column} = excluded.${column}`).join(", ")}
     `, [...key, ...bindings.map(sqlText)]);
+    if (entity.kind === "equipment") {
+        db.run("DELETE FROM equipment_categories WHERE pack_id = ? AND local_id = ?", key);
+        const stmt = db.prepare("INSERT INTO equipment_categories (pack_id, local_id, position, category) VALUES (?, ?, ?, CAST(? AS TEXT))");
+        try { entity.data.categories.forEach((category, index) => stmt.run([...key, index, sqlText(category)])); }
+        finally { stmt.free(); }
+    }
+    if (entity.kind === "weapon") {
+        db.run("DELETE FROM weapon_properties WHERE pack_id = ? AND local_id = ?", key);
+        const stmt = db.prepare("INSERT INTO weapon_properties (pack_id, local_id, position, name, description, distance) VALUES (?, ?, ?, CAST(? AS TEXT), CAST(? AS TEXT), CAST(? AS TEXT))");
+        try { entity.data.properties.forEach((property, index) => stmt.run([...key, index,
+            sqlText(property.name), sqlText(property.description), sqlText(property.distance ?? null)])); }
+        finally { stmt.free(); }
+        db.run("DELETE FROM weapon_masteries_2024 WHERE pack_id = ? AND local_id = ?", key);
+        if (entity.data.mastery2024 !== undefined) {
+            db.run("INSERT INTO weapon_masteries_2024 (pack_id, local_id, mastery_code) VALUES (?, ?, CAST(? AS TEXT))",
+                [...key, sqlText(entity.data.mastery2024)]);
+        }
+    }
 }
 
 export function writeEntity(db: Database, entity: PackEntity, revision: string): void {

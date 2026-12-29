@@ -1,0 +1,27 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { afterEach, expect, it } from "vitest";
+import Harness from "./PackArtifactDetailsHarness.svelte";
+afterEach(cleanup);
+it("edits optional ordered base references and customization options", async () => {
+ render(Harness);
+ const types = () => screen.getByTestId("types").textContent;
+ const options = () => screen.getByTestId("options").textContent;
+ expect(types()).toBe("undefined"); expect(options()).toBe("undefined");
+ await fireEvent.click(screen.getByLabelText("Список базовых предметов указан"));
+ await fireEvent.click(screen.getByLabelText("Варианты настройки указаны"));
+ expect(types()).toBe("[]"); expect(options()).toBe("[]");
+ await fireEvent.click(screen.getByText("Добавить базовый предмет"));
+ await fireEvent.input(screen.getByLabelText("Название базового предмета 1"), {target:{value:"Sword"}});
+ await fireEvent.input(screen.getByLabelText("Тип базового предмета 1"), {target:{value:"weapon"}});
+ await fireEvent.input(screen.getByLabelText("ID базового предмета 1"), {target:{value:"book:sword"}});
+ await fireEvent.click(screen.getByText("Добавить базовый предмет"));
+ await fireEvent.click(screen.getByLabelText("Переместить базовый предмет 2 вверх"));
+ expect(JSON.parse(types()!)).toEqual([{name:"",type:"",url:null},{name:"Sword",type:"weapon",url:"book:sword"}]);
+ await fireEvent.click(screen.getByText("Добавить вариант")); await fireEvent.click(screen.getByText("Добавить вариант"));
+ await fireEvent.input(screen.getByLabelText("Вариант настройки 2"), {target:{value:"text"}});
+ await fireEvent.click(screen.getByLabelText("Переместить вариант 2 вверх"));
+ expect(JSON.parse(options()!)).toEqual(["text", ""]);
+ await fireEvent.click(screen.getByLabelText("Список базовых предметов указан"));
+ await fireEvent.click(screen.getByLabelText("Варианты настройки указаны"));
+ expect(types()).toBe("undefined"); expect(options()).toBe("undefined");
+});

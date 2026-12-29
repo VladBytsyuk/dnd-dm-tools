@@ -3,6 +3,8 @@ import { EmptyName } from "../common/Name";
 import { EmptySource } from "../common/Source";
 
 export interface FullClass extends SmallClass {
+    progression?: import("src/domain/content-pack/classSchema").ClassData["progression"];
+    archetypes?: FullClass[];
     id: number;
     associatedUrl?: string;         // Fragment URL for HTML fetching
     associatedHtml?: string;        // Cached HTML content

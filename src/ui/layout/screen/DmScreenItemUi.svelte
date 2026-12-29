@@ -3,6 +3,7 @@
 	import { FullDmScreen } from "@dnd-dm-tools/design-system";
 	import { resolveDndEntityLink } from "src/domain/listeners/html_link_listener";
 	import { theme as appTheme, Theme } from "src/ui/theme";
+	import PackMarkdown from "../uikit/PackMarkdown.svelte";
 
     // ---- props ----
     let { currentItem, uiEventListener, theme: themeProp, sectionName } = $props<{
@@ -30,8 +31,11 @@
 	section={sectionName || currentItem.group}
 	source={currentItem.source}
 	icon={currentItem.icon}
-	html={currentItem.description}
+	html={currentItem.origin === "pack" ? undefined : currentItem.description}
 	onEntityLinkClick={handleEntityLink}
 	onCopyText={showCopyNotice}
 	{theme}
 />
+{#if currentItem.origin === "pack" && currentItem.description !== undefined}
+	<PackMarkdown markdown={currentItem.description} {uiEventListener} />
+{/if}

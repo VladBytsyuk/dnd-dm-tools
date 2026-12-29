@@ -4,6 +4,7 @@ import { EditorView } from "@codemirror/view";
 import type DndStatblockPlugin from "src/main";
 import type { IUiEventListener } from "src/domain/listeners/ui_event_listener";
 import { getDndEntityLinkListener } from "src/domain/listeners/html_link_listener";
+import { entityIdSchema } from "src/domain/content-pack/schemas";
 
 const DND_NOTE_LINK_PROTOCOL = "dnd:";
 const DND_NOTE_LINK_SELECTOR = `a[href^="${DND_NOTE_LINK_PROTOCOL}"]`;
@@ -131,7 +132,7 @@ export function handleEditorDndNoteLinkMouseEvent(
 }
 
 export function findDndNoteLinkUrlAtPosition(lineText: string, position: number): string | null {
-	const markdownLinkPattern = /\[[^\]]+]\(\s*(dnd:\/[^)\s]+)(?:\s+["'][^"']*["'])?\s*\)/g;
+	const markdownLinkPattern = /\[[^\]]+]\(\s*(dnd:[^)\s]+)(?:\s+["'][^"']*["'])?\s*\)/g;
 	let match: RegExpExecArray | null;
 
 	while ((match = markdownLinkPattern.exec(lineText)) !== null) {
@@ -181,7 +182,7 @@ function isDuplicateLinkClick(url: string): boolean {
 
 function getDndEntityUrl(link: HTMLAnchorElement): string | null {
 	const dataUrl = link.dataset.dndUrl;
-	if (dataUrl) return dataUrl.startsWith("/") ? dataUrl : null;
+	if (dataUrl) return dataUrl.startsWith("/") || entityIdSchema.safeParse(dataUrl).success ? dataUrl : null;
 
 	const href = link.getAttribute("href");
 	return getDndEntityUrlString(href);
@@ -191,7 +192,7 @@ function getDndEntityUrlString(value: string | null): string | null {
 	if (!value?.startsWith(DND_NOTE_LINK_PROTOCOL)) return null;
 
 	const url = value.slice(DND_NOTE_LINK_PROTOCOL.length);
-	return url.startsWith("/") ? url : null;
+	return url.startsWith("/") || entityIdSchema.safeParse(url).success ? url : null;
 }
 
 function openDndEntityUrl(

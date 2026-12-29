@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isDndEntityLink } from "./entityLinks";
 	import "@fontsource/golos-text/400.css";
 	import type Sword from "lucide-svelte/icons/sword";
 	import { sanitizeRichHtml } from "./sanitizeRichHtml";
@@ -50,21 +51,6 @@
 		theme = "dark",
 	}: Props = $props();
 
-	const dndEntityPathPrefixes = [
-		"/bestiary/",
-		"/spells/",
-		"/screens/",
-		"/weapons/",
-		"/armors/",
-		"/backgrounds/",
-		"/feats/",
-		"/races/",
-		"/classes/",
-		"/character-sheets/",
-		"/items/magic/",
-		"/items/",
-	] as const;
-
 	function handleTextInput(event: Event) {
 		const value = (event.currentTarget as HTMLInputElement).value;
 		text = value;
@@ -91,7 +77,7 @@
 		if (!link) return;
 		const href = link.getAttribute("href") ?? "";
 
-		if (!onEntityLinkClick || !dndEntityPathPrefixes.some((prefix) => href.startsWith(prefix))) return;
+		if (!onEntityLinkClick || !isDndEntityLink(href)) return;
 
 		event.preventDefault();
 		void onEntityLinkClick({ href, label: link.textContent?.trim() ?? "" });

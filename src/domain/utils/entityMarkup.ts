@@ -18,8 +18,8 @@ export function normalizeEntityMarkup<T>(value: T): T {
 	if (!value || typeof value !== "object") return value;
 	return Object.fromEntries(Object.entries(value).map(([key, entry]) => [
 		key,
-		(["description", "upper", "associatedHtml", "toolOwnership", "skillDescription", "personalization"].includes(key)
-			|| (key === "value" && Array.isArray(entry)))
+		(entry !== undefined && entry !== null && (["description", "upper", "associatedHtml", "toolOwnership", "skillDescription", "personalization"].includes(key)
+			|| (key === "value" && Array.isArray(entry))))
 			? markupToString(entry, "\n")
 			: normalizeEntityMarkup(entry),
 	])) as T;

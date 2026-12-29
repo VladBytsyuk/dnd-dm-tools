@@ -28,6 +28,7 @@
 		wrapRussianName?: boolean;
 		onCopy?: (text: string) => void;
 		onInfoChange?: (info: string) => void;
+		infoEditable?: boolean;
 		editable?: boolean;
 		theme?: "dark" | "light";
 	};
@@ -47,6 +48,7 @@
 		wrapRussianName = false,
 		onCopy,
 		onInfoChange,
+		infoEditable = true,
 		editable = false,
 		theme = "dark",
 	}: Props = $props();
@@ -120,7 +122,7 @@
 			{#if infoContent}
 				{@render infoContent()}
 			{:else if (editable && info !== undefined) || info}
-				{#if editable}
+				{#if editable && infoEditable}
 					<input class="info" bind:value={info} oninput={handleInfoInput} placeholder="Тип или категория" aria-label="Описание" />
 				{:else}
 					<span class="info">{info}</span>
