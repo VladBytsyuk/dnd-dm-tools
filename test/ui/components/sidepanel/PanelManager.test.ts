@@ -4,6 +4,8 @@ import { PanelManager } from "src/ui/components/sidepanel/PanelManager";
 import type { PanelHost } from "src/ui/components/sidepanel/PanelHost";
 
 vi.mock("obsidian", async () => ({ ...await import("../../../__mocks__/obsidian"), addIcon: vi.fn(), ItemView: class {} }));
+const packLookup = vi.hoisted(() => vi.fn());
+vi.mock("src/ui/components/content-pack/serviceRegistry", () => ({ getContentPackService: async () => ({ getVisible: packLookup }) }));
 
 async function setup() {
 	const workspace = createDefaultAssistantWorkspace();
@@ -14,7 +16,7 @@ async function setup() {
 		app: { workspace: { detachLeavesOfType: vi.fn(), getLeavesOfType: () => [leaf], revealLeaf: vi.fn() } },
 	};
 	const panels = new Map<PanelKey, PanelHost>();
-	for (const key of ["classes", "bestiary", "initiative-tracker", "player", "character-sheets"] as const) {
+	for (const key of ["classes", "bestiary", "initiative-tracker", "player", "character-sheets", "artifactory", "races"] as const) {
 		panels.set(key, {
 			getKey: () => key, getTitle: () => key, getRibbonIconName: () => "book",
 			mount: vi.fn(), search: vi.fn(async () => []), resolveItem: vi.fn(async () => null),
@@ -28,6 +30,17 @@ async function setup() {
 }
 
 describe("Assistant navigation with the permanent design", () => {
+	it.each([["magic-item", "artifactory"], ["race", "races"], ["subrace", "races"]] as const)("routes %s package links to %s", async (kind, panelKey) => {
+		const { manager, panels } = await setup();
+		const item = { name: { rus: "Запись", eng: "Entry" }, url: "book:item" };
+		packLookup.mockReturnValue({ entity: { kind } });
+		vi.mocked(panels.get(panelKey)!.resolveItem).mockResolvedValue(item);
+		expect(await manager.resolveEntity(item.url)).toMatchObject({ panelKey, url: item.url, item });
+		expect(panels.get(panelKey)!.resolveItem).toHaveBeenCalledWith(item.url);
+		packLookup.mockReturnValue(undefined);
+		expect(await manager.resolveEntity(item.url)).toBeNull();
+	});
+
 	it("keeps tracker first and makes classes and character sheets available", async () => {
 		const { manager, workspace, panels } = await setup();
 		const keys = manager.getPanelSummaries().map((panel) => panel.key);

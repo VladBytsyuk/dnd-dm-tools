@@ -378,7 +378,7 @@ export default class DndStatblockPlugin extends Plugin {
 			const operation = this.mediaUpdateQueue.catch(() => {}).then(callback);
 			this.mediaUpdateQueue = operation.then(() => {});
 			return operation;
-		});
+		}, () => getContentPackService(this));
 		this.mcpEntities = new McpEntities({ ...dependencies, ...persistence });
 		return this.mcpEntities;
 	}

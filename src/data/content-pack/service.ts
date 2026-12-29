@@ -212,6 +212,44 @@ export class ContentPackService {
 
     constructor(private readonly database: V2Database, private readonly storage: PackStorage) {}
 
+    readSnapshot<T>(reader: (db: Database) => T): T { return this.database.read(reader); }
+
+    /** Run catalog edits and the caller's journal write in one published SQLite generation. */
+    atomic<T>(callback: (service: ContentPackService, candidate: Database) => Promise<T>): Promise<T> {
+        return this.track(() => this.database.write(async candidate => {
+            let active = true;
+            const assertActive = () => { if (!active) throw new Error("Транзакция пакета уже завершена."); };
+            const scopedDatabase = {
+                read: <R>(reader: (db: Database) => R): R => { assertActive(); return reader(candidate); },
+                write: async <R>(writer: (db: Database) => R | Promise<R>): Promise<R> => { assertActive(); return writer(candidate); },
+                subscribe: () => () => {},
+            } as unknown as V2Database;
+            const scoped = new ContentPackService(scopedDatabase, this.storage);
+            const allowed = new Set(["get", "getVisible", "list", "subscribe", "catalogRuleset", "favoriteIds", "edit", "editVisible", "createVisible", "removeVisible"]);
+            const restricted = new Proxy(scoped, { get(target, key) {
+                assertActive();
+                if (key === "then") return undefined;
+                if (typeof key !== "string" || !allowed.has(key)) throw new Error("Операция недоступна внутри транзакции каталога.");
+                const value = Reflect.get(target, key, target);
+                if (typeof value !== "function") return value;
+                return (...args: unknown[]) => {
+                    assertActive();
+                    if (["edit", "editVisible", "createVisible"].includes(key) && (args[0] as PackEntity)?.kind === "asset") throw new Error("Вложения недоступны внутри транзакции каталога.");
+                    if (key === "removeVisible" && target.getVisible(String(args[0]))?.entity.kind === "asset") throw new Error("Вложения недоступны внутри транзакции каталога.");
+                    return value.apply(target, args);
+                };
+            } });
+            try {
+                const result = await callback(restricted, candidate);
+                if (scoped.active.size) {
+                    await scoped.close();
+                    throw new Error("Все операции внутри транзакции должны быть завершены.");
+                }
+                return result;
+            } finally { await scoped.close(); active = false; }
+        }));
+    }
+
     private readonly active = new Set<Promise<unknown>>();
     private closing = false;
 

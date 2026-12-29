@@ -140,6 +140,7 @@ export class PanelManager {
 			const panelKey = entity?.kind === "spell" ? "spellbook" : entity?.kind === "feat" ? "feats" : entity?.kind === "equipment" ? "equipment"
 				: entity?.kind === "weapon" ? "arsenal" : entity?.kind === "armor" ? "armory" : entity?.kind === "class" || entity?.kind === "subclass" ? "classes"
 				: entity?.kind === "monster" ? "bestiary" : entity?.kind === "background" ? "backgrounds"
+				: entity?.kind === "magic-item" ? "artifactory" : entity?.kind === "race" || entity?.kind === "subrace" ? "races"
 				: entity?.kind === "rule" || entity?.kind === "rule-group" || entity?.kind === "condition" ? "dm-screen" : undefined;
 			if (!panelKey) return null;
 			const item = await this.panels.get(panelKey)?.resolveItem(url);

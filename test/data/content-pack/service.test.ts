@@ -104,6 +104,30 @@ function changeSpell(service: ContentPackService, level: number) {
 }
 
 describe("SQLite v2 content packs", () => {
+    it("publishes scoped catalog edits and journal together, or rolls both back", async () => {
+        const { db, service } = await basic();
+        let notices = 0;
+        const unsubscribe = service.subscribe(() => notices++);
+        await expect(service.atomic(async (scoped, candidate) => {
+            await changeSpell(scoped, 2);
+            expect((scoped.get("story:spark")!.entity as ReturnType<typeof spell>).data.level).toBe(2);
+            candidate.run("CREATE TABLE scoped_journal (value TEXT)");
+            candidate.run("INSERT INTO scoped_journal VALUES ('saved')");
+            throw new Error("rollback");
+        })).rejects.toThrow("rollback");
+        expect((service.get("story:spark")!.entity as ReturnType<typeof spell>).data.level).toBe(0);
+        expect(service.readSnapshot(db => db.exec("SELECT name FROM sqlite_master WHERE name='scoped_journal'"))).toEqual([]);
+        expect(notices).toBe(0);
+        await service.atomic(async (scoped, candidate) => {
+            await changeSpell(scoped, 3);
+            candidate.run("CREATE TABLE scoped_journal (value TEXT)");
+            candidate.run("INSERT INTO scoped_journal VALUES ('saved')");
+        });
+        expect((service.get("story:spark")!.entity as ReturnType<typeof spell>).data.level).toBe(3);
+        expect(service.readSnapshot(db => db.exec("SELECT value FROM scoped_journal")[0].values[0][0])).toBe("saved");
+        expect(notices).toBe(1);
+        unsubscribe(); await db.close();
+    });
     it("round trips linked classes, subclasses and spells with structured progression", async () => {
         const { db, service } = await open();
         const base: Extract<PackEntity, { kind: "class" }> = { entityId: "book:mage", kind: "class", name: { ru: "Маг" }, data: {
