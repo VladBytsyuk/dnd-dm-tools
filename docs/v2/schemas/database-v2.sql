@@ -789,3 +789,41 @@ CREATE TABLE class_progression_values (
 PRAGMA user_version = 2;
 
 COMMIT;
+
+-- campaign-v3-extensions-begin
+ALTER TABLE adventures ADD COLUMN campaign_name TEXT;
+ALTER TABLE adventure_edges ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE encounter_participants ADD COLUMN has_spell_slots INTEGER NOT NULL DEFAULT 0 CHECK (has_spell_slots IN (0,1));
+ALTER TABLE encounter_participants ADD COLUMN has_resources INTEGER NOT NULL DEFAULT 0 CHECK (has_resources IN (0,1));
+ALTER TABLE encounter_participant_conditions ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE encounter_participant_values ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE character_tags ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE character_classes ADD COLUMN subclass_name TEXT;
+ALTER TABLE character_classes ADD COLUMN class_entity_id TEXT;
+ALTER TABLE character_classes ADD COLUMN subclass_entity_id TEXT;
+ALTER TABLE character_stats ADD COLUMN display_name TEXT;
+ALTER TABLE character_stats ADD COLUMN base_ability TEXT;
+ALTER TABLE character_text_sections ADD COLUMN editor_id TEXT;
+ALTER TABLE character_text_sections ADD COLUMN is_hidden INTEGER CHECK (is_hidden IN (0,1));
+
+-- A snapshot is a typed tree. Child keys belong to object parents and positions preserve arrays.
+-- Store empty containers and null as individual rows to preserve their difference from absent fields.
+CREATE TABLE character_snapshot_nodes (
+    pack_id TEXT NOT NULL, local_id TEXT NOT NULL,
+    node_id INTEGER NOT NULL, parent_node_id INTEGER, property TEXT,
+    position INTEGER NOT NULL, value_type TEXT NOT NULL,
+    text_value TEXT, number_value REAL,
+    PRIMARY KEY (pack_id, local_id, node_id),
+    UNIQUE (pack_id, local_id, parent_node_id, position),
+    FOREIGN KEY (pack_id, local_id) REFERENCES character_sheets (pack_id, local_id) ON DELETE CASCADE,
+    FOREIGN KEY (pack_id, local_id, parent_node_id)
+        REFERENCES character_snapshot_nodes (pack_id, local_id, node_id) ON DELETE CASCADE,
+    CHECK (
+        (value_type IN ('object','array','null') AND text_value IS NULL AND number_value IS NULL)
+        OR (value_type = 'string' AND text_value IS NOT NULL AND number_value IS NULL)
+        OR (value_type = 'number' AND text_value IS NULL AND number_value IS NOT NULL)
+        OR (value_type = 'boolean' AND text_value IS NULL AND number_value IN (0, 1))
+    )
+);
+PRAGMA user_version = 3;
+-- campaign-v3-extensions-end

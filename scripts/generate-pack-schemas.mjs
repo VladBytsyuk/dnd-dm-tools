@@ -11,13 +11,14 @@ const { outputFiles: [bundle] } = await build({
     write: false,
 });
 
-const { packManifestSchema, packEntitySchema } = await import(
+const { packManifestSchema, packEntitySchema, packCampaignPayloadsSchema } = await import(
     `data:text/javascript;base64,${Buffer.from(bundle.contents).toString("base64")}`
 );
 const check = process.argv.includes("--check");
 for (const [file, schema] of [
     ["pack-manifest-v1.schema.json", packManifestSchema],
     ["pack-entity-v1.schema.json", packEntitySchema],
+    ["pack-campaign-payloads-v1.schema.json", packCampaignPayloadsSchema],
 ]) {
     const path = new URL(`../docs/v2/schemas/${file}`, import.meta.url);
     const content = JSON.stringify(toJSONSchema(schema, { reused: "ref" }), null, 2) + "\n";

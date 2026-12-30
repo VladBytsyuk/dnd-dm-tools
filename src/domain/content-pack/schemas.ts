@@ -5,13 +5,10 @@ import { monsterDataSchema } from "./monsterSchema";
 import { backgroundDataSchema } from "./backgroundSchema";
 import { classDataSchema, subclassDataSchema } from "./classSchema";
 
-const packIdPattern = "[a-z0-9][a-z0-9._-]{0,79}";
-const localIdPattern = "[a-z0-9][a-z0-9._-]{0,95}";
-const endOfInput = "(?![\\s\\S])";
+import { entityIdSchema, packIdSchema } from "./identity";
+import { adventureDataSchema, characterSheetDataSchema, encounterDataSchema, playlistDataSchema } from "./campaignSchema";
 
-export const packIdSchema = z.string().regex(new RegExp(`^${packIdPattern}${endOfInput}`));
-export const localIdSchema = z.string().regex(new RegExp(`^${localIdPattern}${endOfInput}`));
-export const entityIdSchema = z.string().regex(new RegExp(`^${packIdPattern}:${localIdPattern}${endOfInput}`));
+export { entityIdSchema, localIdSchema, packIdSchema } from "./identity";
 export const rulesetSchema = z.enum(["2014", "2024"]);
 
 const nonBlank = z.string().regex(/\S/);
@@ -202,7 +199,20 @@ const asset = z.strictObject({
     }),
 });
 
-export const packEntitySchema = z.discriminatedUnion("kind", [spell, feat, equipment, weapon, armor, artifact, race, subrace, monster, background, characterClass, subclass, ruleGroup, rule, condition, scene, note, track, asset])
+const adventure = z.strictObject({ ...envelope, kind: z.literal("adventure"), data: adventureDataSchema });
+const playlist = z.strictObject({ ...envelope, kind: z.literal("playlist"), data: playlistDataSchema });
+const encounter = z.strictObject({ ...envelope, kind: z.literal("encounter"), data: encounterDataSchema });
+const characterSheet = z.strictObject({ ...envelope, kind: z.literal("character-sheet"), data: characterSheetDataSchema });
+
+export const packCampaignPayloadsSchema = z.discriminatedUnion("kind", [
+    ruleGroup.pick({ kind: true, data: true }),
+    adventure.pick({ kind: true, data: true }), scene.pick({ kind: true, data: true }),
+    playlist.pick({ kind: true, data: true }), track.pick({ kind: true, data: true }),
+    asset.pick({ kind: true, data: true }), note.pick({ kind: true, data: true }),
+    encounter.pick({ kind: true, data: true }), characterSheet.pick({ kind: true, data: true }),
+]).meta({ title: "D&D DM Tools pack campaign payloads v1" });
+
+export const packEntitySchema = z.discriminatedUnion("kind", [spell, feat, equipment, weapon, armor, artifact, race, subrace, monster, background, characterClass, subclass, ruleGroup, rule, condition, scene, note, track, asset, adventure, playlist, encounter, characterSheet])
     .meta({ title: "D&D DM Tools pack entity v1" });
 
 export const maxPackEntities = 100_000;

@@ -1,3 +1,4 @@
+import { readAdventure, readCharacter, readEncounter, readPlaylist, writeCampaign } from "./campaignRows";
 import { readArtifact, writeArtifact } from "./artifactRows";
 import { readRaceData, writeRaceData } from "./raceRows";
 import type { Database, SqlValue } from "sql.js";
@@ -194,6 +195,18 @@ function toEntity(row: EntityRow, db: Database): PackEntity {
                 classes: row.has_classes ? classLinks("spell.class") : undefined,
                 subclasses: row.has_subclasses ? classLinks("spell.subclass") : undefined,
             }) };
+        case "adventure":
+            return { ...shared, kind: row.kind, data: present({
+                ...readAdventure(db, [row.pack_id, row.local_id]),
+                noteId: byRole("adventure.note")[0]?.entityId, playlistId: byRole("adventure.playlist")[0]?.entityId,
+            }) };
+        case "playlist":
+            return { ...shared, kind: row.kind, data: readPlaylist(db, [row.pack_id, row.local_id]) };
+        case "encounter":
+            return { ...shared, kind: row.kind, data: readEncounter(db, [row.pack_id, row.local_id],
+                (role, ordinal = 0) => byRole(role).find(ref => ref.ordinal === ordinal)?.entityId) };
+        case "character-sheet":
+            return { ...shared, kind: row.kind, data: readCharacter(db, [row.pack_id, row.local_id]) };
         case "scene":
             return { ...shared, kind: row.kind, data: present({
                 description: row.scene_description ?? undefined,
@@ -333,7 +346,7 @@ function readRows(db: Database, from: "entities" | "catalog_entities", where: st
         LEFT JOIN notes AS n USING (pack_id, local_id)
         LEFT JOIN tracks AS t USING (pack_id, local_id)
         LEFT JOIN assets AS a USING (pack_id, local_id)
-        WHERE e.kind IN ('spell','feat','equipment','weapon','armor','magic-item','race','subrace','monster','background','class','subclass','rule-group','rule','condition','scene','note','track','asset')
+        WHERE e.kind IN ('spell','feat','equipment','weapon','armor','magic-item','race','subrace','monster','background','class','subclass','rule-group','rule','condition','scene','note','track','asset','adventure','playlist','encounter','character-sheet')
           ${where.map(condition => `AND (${condition})`).join("\n")}
         ORDER BY ${page ? "sp.level, e.search_name_ru, e.search_name_en, e.pack_id, e.local_id" : "e.pack_id, e.local_id"}
         ${page ? "LIMIT ? OFFSET ?" : ""}
@@ -554,6 +567,12 @@ function writeType(db: Database, key: Key, entity: PackEntity) {
             };
             break;
         }
+        case "adventure":
+        case "playlist":
+        case "encounter":
+        case "character-sheet":
+            writeCampaign(db, key, entity);
+            return;
         case "scene":
             table = "scenes";
             fields = { description: entity.data.description ?? null, campaign_name: entity.data.campaignName ?? null };
@@ -662,6 +681,8 @@ export function writeEntity(db: Database, entity: PackEntity, revision: string):
     `);
     try {
         for (const ref of referencesOf(entity)) {
+            if (ref.role === "adventure.scene" || ref.role === "playlist.track" || ref.role === "encounter.condition"
+                || ref.role === "adventure.edge-from" || ref.role === "adventure.edge-to") continue;
             const path = ref.position === undefined ? ref.field : `${ref.field}@${ref.position}`;
             stmt.run([...key, ref.role, path, ref.ordinal, ...splitId(ref.targetId),
                 ref.label ?? null, ref.icon ?? null, ref.class ?? null].map(sqlText));

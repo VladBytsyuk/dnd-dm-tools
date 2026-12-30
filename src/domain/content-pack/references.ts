@@ -3,16 +3,17 @@ import { entityIdSchema } from "./schemas";
 import type { PackEntity, PackManifest } from "./schemas";
 
 type MarkdownNode = ReturnType<typeof fromMarkdown>["children"][number];
-type TargetKind = PackEntity["kind"] | "class" | "subclass" | "encounter" | "rule";
+type TargetKind = PackEntity["kind"];
 
 export interface ReferenceTarget {
     ruleset: PackManifest["ruleset"];
     kind: string;
     mediaType?: string;
+    availability?: "disabled-target" | "deleted-target";
 }
 
 export type ResolveExternalEntity = (entityId: string) => ReferenceTarget | undefined;
-type ReferenceIssue = "missing-target" | "wrong-ruleset" | "wrong-kind" | "wrong-media-type";
+type ReferenceIssue = "missing-target" | "wrong-ruleset" | "wrong-kind" | "wrong-media-type" | "disabled-target" | "deleted-target";
 
 export interface ReferenceDiagnostic {
     code: ReferenceIssue;
@@ -77,7 +78,7 @@ function markdownReferences(value: string | undefined, field: string): Reference
         const url = indirect ? definitions.get(destination) : destination;
         if (url?.startsWith("dnd:")) {
             references.push({
-                targetId: url.slice(4),
+                targetId: url.slice(4).split("#", 1)[0],
                 field,
                 role: embed ? "markdown.embed" : "markdown.link",
                 ordinal: references.length,
@@ -87,6 +88,11 @@ function markdownReferences(value: string | undefined, field: string): Reference
         }
     }
     return references;
+}
+
+function typed(targetId: string | undefined, role: string, field: string, kinds: readonly TargetKind[],
+    ordinal = 0, image = false): Reference[] {
+    return targetId === undefined ? [] : [{ targetId, role, field, kinds, ordinal, image }];
 }
 
 export function referencesOf(entity: PackEntity): Reference[] {
@@ -109,6 +115,64 @@ export function referencesOf(entity: PackEntity): Reference[] {
             if (noteId) refs.push({ targetId: noteId, role: "scene.note", ordinal: 0, field: "data.noteId", kinds: ["note"] });
             if (trackId) refs.push({ targetId: trackId, role: "scene.track", ordinal: 0, field: "data.trackId", kinds: ["track"] });
             return refs.concat(markdownReferences(description, "data.description"));
+        }
+        case "adventure": {
+            const d = entity.data;
+            return [
+                ...typed(d.noteId, "adventure.note", "data.noteId", ["note"]),
+                ...typed(d.playlistId, "adventure.playlist", "data.playlistId", ["playlist"]),
+                ...d.scenes.flatMap((scene, i) => typed(scene.sceneId, "adventure.scene", `data.scenes.${i}.sceneId`, ["scene"], i)),
+                ...d.links.flatMap((edge, i) => [
+                    ...typed(edge.fromSceneId, "adventure.edge-from", `data.links.${i}.fromSceneId`, ["scene"], i),
+                    ...typed(edge.toSceneId, "adventure.edge-to", `data.links.${i}.toSceneId`, ["scene"], i),
+                ]),
+                ...markdownReferences(d.description, "data.description"),
+            ];
+        }
+        case "playlist":
+            return entity.data.items.flatMap((item, i) => typed(item.trackId, "playlist.track", `data.items.${i}.trackId`, ["track"], i));
+        case "encounter":
+            return [
+                ...typed(entity.data.noteId, "encounter.note", "data.noteId", ["note"]),
+                ...entity.data.participants.flatMap((p, i) => {
+                    const path = `data.participants.${i}`;
+                    return [
+                        ...typed(p.monsterId, "encounter.monster", `${path}.monsterId`, ["monster"], i),
+                        ...typed(p.characterSheetId, "encounter.character-sheet", `${path}.characterSheetId`, ["character-sheet"], i),
+                        ...typed(p.imageId, "encounter.image", `${path}.imageId`, ["asset"], i, true),
+                        ...p.conditions.flatMap((c, j) => typed(c.conditionId, "encounter.condition", `${path}.conditions.${j}.conditionId`, ["condition"], j)),
+                    ];
+                }),
+            ];
+        case "character-sheet": {
+            const d = entity.data;
+            const equipment = ["weapon", "armor", "equipment", "magic-item"] as const;
+            const lists = {
+                classIds: ["class"], subclassIds: ["subclass"], spellIds: ["spell"],
+                equipmentIds: equipment, conditionIds: ["condition"],
+            } as const;
+            return [
+                ...typed(d.portraitId, "character.portrait", "data.portraitId", ["asset"], 0, true),
+                ...typed(d.raceId, "character.race", "data.raceId", ["race"]),
+                ...typed(d.subraceId, "character.subrace", "data.subraceId", ["subrace"]),
+                ...typed(d.backgroundId, "character.background", "data.backgroundId", ["background"]),
+                ...Object.entries(lists).flatMap(([field, kinds]) =>
+                    (d[field as keyof typeof lists] ?? []).flatMap((id, i) => typed(id, `character.${field}`, `data.${field}.${i}`, kinds, i))),
+                ...(d.character?.info.classes?.value ?? []).flatMap((entry, i) => [
+                    ...typed(entry.classId, "character.class", `data.character.info.classes.value.${i}.classId`, ["class"], i),
+                    ...typed(entry.subclassId, "character.subclass", `data.character.info.classes.value.${i}.subclassId`, ["subclass"], i),
+                ]),
+                ...(d.character?.equipmentList ?? []).flatMap((entry, i) => [
+                    ...typed(entry.equipmentId, "character.equipment", `data.character.equipmentList.${i}.equipmentId`, equipment, i),
+                    ...markdownReferences(entry.notes.value, `data.character.equipmentList.${i}.notes.value`),
+                ]),
+                ...(d.character?.weaponsList ?? []).flatMap((entry, i) => [
+                    ...typed(entry.weaponId, "character.weapon", `data.character.weaponsList.${i}.weaponId`, ["weapon"], i),
+                    ...markdownReferences(entry.notes.value, `data.character.weaponsList.${i}.notes.value`),
+                ]),
+                ...Object.entries(d.character?.spells.levels ?? {}).flatMap(([level, row]) => row.spells.flatMap((entry, i) =>
+                    typed(entry.spellId, "character.spell", `data.character.spells.levels.${level}.spells.${i}.spellId`, ["spell"], i))),
+            ];
         }
         case "track": {
             const { normalAudioId, combatAudioId } = entity.data;
@@ -223,6 +287,7 @@ function targetIssue(
     ruleset: PackManifest["ruleset"],
 ): ReferenceIssue | undefined {
     if (!target) return "missing-target";
+    if (target.availability) return target.availability;
     if (target.ruleset !== ruleset) return "wrong-ruleset";
     if (reference.kinds && !reference.kinds.some(kind => kind === target.kind)) return "wrong-kind";
     if (reference.audio && !target.mediaType?.startsWith("audio/")) return "wrong-media-type";

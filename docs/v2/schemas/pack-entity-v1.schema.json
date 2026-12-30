@@ -57,6 +57,18 @@
     },
     {
       "$ref": "#/$defs/__schema46"
+    },
+    {
+      "$ref": "#/$defs/__schema47"
+    },
+    {
+      "$ref": "#/$defs/__schema58"
+    },
+    {
+      "$ref": "#/$defs/__schema60"
+    },
+    {
+      "$ref": "#/$defs/__schema72"
     }
   ],
   "title": "D&D DM Tools pack entity v1",
@@ -2003,6 +2015,1873 @@
         "data"
       ],
       "additionalProperties": false
+    },
+    "__schema47": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "adventure"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "description": {
+              "$ref": "#/$defs/__schema48"
+            },
+            "campaignName": {
+              "$ref": "#/$defs/__schema49"
+            },
+            "noteId": {
+              "$ref": "#/$defs/__schema50"
+            },
+            "playlistId": {
+              "$ref": "#/$defs/__schema51"
+            },
+            "scenes": {
+              "$ref": "#/$defs/__schema52"
+            },
+            "links": {
+              "$ref": "#/$defs/__schema54"
+            }
+          },
+          "required": [
+            "scenes",
+            "links"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema48": {
+      "type": "string"
+    },
+    "__schema49": {
+      "type": "string"
+    },
+    "__schema50": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "__schema51": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "__schema52": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema53"
+      }
+    },
+    "__schema53": {
+      "type": "object",
+      "properties": {
+        "sceneId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "sceneId",
+        "x",
+        "y"
+      ],
+      "additionalProperties": false
+    },
+    "__schema54": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema55"
+      }
+    },
+    "__schema55": {
+      "type": "object",
+      "properties": {
+        "edgeId": {
+          "$ref": "#/$defs/__schema56"
+        },
+        "fromSceneId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "toSceneId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "fromSide": {
+          "$ref": "#/$defs/__schema57"
+        },
+        "toSide": {
+          "$ref": "#/$defs/__schema57"
+        }
+      },
+      "required": [
+        "edgeId",
+        "fromSceneId",
+        "toSceneId"
+      ],
+      "additionalProperties": false
+    },
+    "__schema56": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,95}(?![\\s\\S])"
+    },
+    "__schema57": {
+      "type": "string",
+      "enum": [
+        "left",
+        "right",
+        "top",
+        "bottom"
+      ]
+    },
+    "__schema58": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "playlist"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "atmosphere": {
+              "type": "string"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema59"
+              }
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema59": {
+      "type": "object",
+      "properties": {
+        "itemId": {
+          "$ref": "#/$defs/__schema56"
+        },
+        "trackId": {
+          "$ref": "#/$defs/__schema1"
+        }
+      },
+      "required": [
+        "itemId",
+        "trackId"
+      ],
+      "additionalProperties": false
+    },
+    "__schema60": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "encounter"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "participants": {
+              "$ref": "#/$defs/__schema61"
+            },
+            "round": {
+              "$ref": "#/$defs/__schema69"
+            },
+            "activeParticipantId": {
+              "$ref": "#/$defs/__schema70"
+            },
+            "noteId": {
+              "$ref": "#/$defs/__schema71"
+            }
+          },
+          "required": [
+            "participants"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema61": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema62"
+      }
+    },
+    "__schema62": {
+      "type": "object",
+      "properties": {
+        "participantId": {
+          "$ref": "#/$defs/__schema56"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema63"
+        },
+        "side": {
+          "type": "string",
+          "enum": [
+            "pc",
+            "enemy",
+            "neutral"
+          ]
+        },
+        "initiative": {
+          "type": "number"
+        },
+        "initiativeModifier": {
+          "type": "number"
+        },
+        "armorClass": {
+          "$ref": "#/$defs/__schema64"
+        },
+        "passivePerception": {
+          "$ref": "#/$defs/__schema64"
+        },
+        "hpCurrent": {
+          "$ref": "#/$defs/__schema64"
+        },
+        "hpTemporary": {
+          "$ref": "#/$defs/__schema64"
+        },
+        "hpMax": {
+          "$ref": "#/$defs/__schema64"
+        },
+        "isDead": {
+          "type": "boolean"
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema65"
+          }
+        },
+        "spellSlots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema67"
+          }
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema68"
+          }
+        },
+        "monsterId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "characterSheetId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "imageId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "isConcentrating": {
+          "type": "boolean"
+        },
+        "colorHex": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}(?![\\s\\S])"
+        }
+      },
+      "required": [
+        "participantId",
+        "name",
+        "side",
+        "initiative",
+        "initiativeModifier",
+        "armorClass",
+        "passivePerception",
+        "hpCurrent",
+        "hpTemporary",
+        "hpMax",
+        "isDead",
+        "conditions"
+      ],
+      "additionalProperties": false
+    },
+    "__schema63": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "__schema64": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "__schema65": {
+      "type": "object",
+      "properties": {
+        "conditionId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "expiresOnRound": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema66"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "conditionId",
+        "expiresOnRound"
+      ],
+      "additionalProperties": false
+    },
+    "__schema66": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+    },
+    "__schema67": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9
+        },
+        "total": {
+          "$ref": "#/$defs/__schema64"
+        },
+        "used": {
+          "$ref": "#/$defs/__schema64"
+        }
+      },
+      "required": [
+        "level",
+        "total",
+        "used"
+      ],
+      "additionalProperties": false
+    },
+    "__schema68": {
+      "type": "object",
+      "properties": {
+        "resourceId": {
+          "$ref": "#/$defs/__schema56"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema63"
+        },
+        "total": {
+          "$ref": "#/$defs/__schema64"
+        },
+        "used": {
+          "$ref": "#/$defs/__schema64"
+        }
+      },
+      "required": [
+        "resourceId",
+        "name",
+        "total",
+        "used"
+      ],
+      "additionalProperties": false
+    },
+    "__schema69": {
+      "$ref": "#/$defs/__schema66"
+    },
+    "__schema70": {
+      "$ref": "#/$defs/__schema56"
+    },
+    "__schema71": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "__schema72": {
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "source": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "kind": {
+          "type": "string",
+          "const": "character-sheet"
+        },
+        "data": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "tags": {
+                  "$ref": "#/$defs/__schema73"
+                },
+                "portraitId": {
+                  "$ref": "#/$defs/__schema74"
+                },
+                "classIds": {
+                  "$ref": "#/$defs/__schema75"
+                },
+                "subclassIds": {
+                  "$ref": "#/$defs/__schema75"
+                },
+                "raceId": {
+                  "$ref": "#/$defs/__schema76"
+                },
+                "subraceId": {
+                  "$ref": "#/$defs/__schema77"
+                },
+                "backgroundId": {
+                  "$ref": "#/$defs/__schema78"
+                },
+                "spellIds": {
+                  "$ref": "#/$defs/__schema75"
+                },
+                "equipmentIds": {
+                  "$ref": "#/$defs/__schema75"
+                },
+                "conditionIds": {
+                  "$ref": "#/$defs/__schema75"
+                },
+                "disabledBlocks": {
+                  "$ref": "#/$defs/__schema79"
+                },
+                "spells": {
+                  "$ref": "#/$defs/__schema82"
+                },
+                "edition": {
+                  "$ref": "#/$defs/__schema85"
+                },
+                "version": {
+                  "$ref": "#/$defs/__schema86"
+                },
+                "character": {
+                  "type": "object",
+                  "properties": {
+                    "isDefault": {
+                      "$ref": "#/$defs/__schema87"
+                    },
+                    "jsonType": {
+                      "type": "string",
+                      "const": "character"
+                    },
+                    "template": {
+                      "$ref": "#/$defs/__schema81"
+                    },
+                    "name": {
+                      "$ref": "#/$defs/__schema88"
+                    },
+                    "info": {
+                      "type": "object",
+                      "properties": {
+                        "charClass": {
+                          "$ref": "#/$defs/__schema89"
+                        },
+                        "charSubclass": {
+                          "$ref": "#/$defs/__schema89"
+                        },
+                        "classes": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "$ref": "#/$defs/__schema81"
+                            },
+                            "value": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "className": {
+                                    "$ref": "#/$defs/__schema81"
+                                  },
+                                  "subclassName": {
+                                    "$ref": "#/$defs/__schema81"
+                                  },
+                                  "level": {
+                                    "$ref": "#/$defs/__schema90"
+                                  },
+                                  "classId": {
+                                    "$ref": "#/$defs/__schema1"
+                                  },
+                                  "subclassId": {
+                                    "$ref": "#/$defs/__schema1"
+                                  }
+                                },
+                                "required": [
+                                  "className",
+                                  "level"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "code": {
+                              "$ref": "#/$defs/__schema81"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "value"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "level": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "$ref": "#/$defs/__schema81"
+                            },
+                            "value": {
+                              "$ref": "#/$defs/__schema90"
+                            },
+                            "code": {
+                              "$ref": "#/$defs/__schema81"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "value"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "background": {
+                          "$ref": "#/$defs/__schema89"
+                        },
+                        "playerName": {
+                          "$ref": "#/$defs/__schema89"
+                        },
+                        "race": {
+                          "$ref": "#/$defs/__schema89"
+                        },
+                        "alignment": {
+                          "$ref": "#/$defs/__schema89"
+                        },
+                        "experience": {
+                          "$ref": "#/$defs/__schema89"
+                        },
+                        "size": {
+                          "$ref": "#/$defs/__schema88"
+                        }
+                      },
+                      "required": [
+                        "charClass",
+                        "charSubclass",
+                        "level",
+                        "background",
+                        "playerName",
+                        "race",
+                        "alignment",
+                        "experience",
+                        "size"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "subInfo": {
+                      "type": "object",
+                      "properties": {
+                        "age": {
+                          "$ref": "#/$defs/__schema89"
+                        },
+                        "height": {
+                          "$ref": "#/$defs/__schema89"
+                        },
+                        "weight": {
+                          "$ref": "#/$defs/__schema89"
+                        },
+                        "eyes": {
+                          "$ref": "#/$defs/__schema89"
+                        },
+                        "skin": {
+                          "$ref": "#/$defs/__schema89"
+                        },
+                        "hair": {
+                          "$ref": "#/$defs/__schema89"
+                        }
+                      },
+                      "required": [
+                        "age",
+                        "height",
+                        "weight",
+                        "eyes",
+                        "skin",
+                        "hair"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "spellsInfo": {
+                      "type": "object",
+                      "properties": {
+                        "base": {
+                          "$ref": "#/$defs/__schema89"
+                        },
+                        "save": {
+                          "$ref": "#/$defs/__schema89"
+                        },
+                        "mod": {
+                          "$ref": "#/$defs/__schema89"
+                        }
+                      },
+                      "required": [
+                        "base",
+                        "save",
+                        "mod"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "spells": {
+                      "type": "object",
+                      "properties": {
+                        "baseAbilityCode": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "const": ""
+                            },
+                            {
+                              "$ref": "#/$defs/__schema91"
+                            }
+                          ]
+                        },
+                        "saveDcOverride": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/$defs/__schema90"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "attackBonusOverride": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/$defs/__schema90"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "preparedSpellLimitOverride": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/$defs/__schema90"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "levels": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "enum": [
+                              "0",
+                              "1",
+                              "2",
+                              "3",
+                              "4",
+                              "5",
+                              "6",
+                              "7",
+                              "8",
+                              "9"
+                            ]
+                          },
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "slotCountOverride": {
+                                "$ref": "#/$defs/__schema92"
+                              },
+                              "slotsUsed": {
+                                "$ref": "#/$defs/__schema93"
+                              },
+                              "level": {
+                                "$ref": "#/$defs/__schema90"
+                              },
+                              "spells": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "$ref": "#/$defs/__schema81"
+                                    },
+                                    "name": {
+                                      "$ref": "#/$defs/__schema81"
+                                    },
+                                    "level": {
+                                      "$ref": "#/$defs/__schema90"
+                                    },
+                                    "preparationState": {
+                                      "type": "string",
+                                      "enum": [
+                                        "none",
+                                        "prepared",
+                                        "always"
+                                      ]
+                                    },
+                                    "linkedSpellUrl": {
+                                      "$ref": "#/$defs/__schema81"
+                                    },
+                                    "spellId": {
+                                      "$ref": "#/$defs/__schema1"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name",
+                                    "level",
+                                    "preparationState"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "slotCountOverride",
+                              "slotsUsed",
+                              "level",
+                              "spells"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "required": [
+                            "0",
+                            "1",
+                            "2",
+                            "3",
+                            "4",
+                            "5",
+                            "6",
+                            "7",
+                            "8",
+                            "9"
+                          ]
+                        },
+                        "pact": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "slotCountOverride": {
+                                  "$ref": "#/$defs/__schema92"
+                                },
+                                "slotsUsed": {
+                                  "$ref": "#/$defs/__schema93"
+                                },
+                                "slotLevel": {
+                                  "$ref": "#/$defs/__schema90"
+                                }
+                              },
+                              "required": [
+                                "slotCountOverride",
+                                "slotsUsed",
+                                "slotLevel"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "baseAbilityCode",
+                        "saveDcOverride",
+                        "attackBonusOverride",
+                        "preparedSpellLimitOverride",
+                        "levels",
+                        "pact"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "spellsPact": {
+                      "$ref": "#/$defs/__schema94"
+                    },
+                    "proficiency": {
+                      "$ref": "#/$defs/__schema90"
+                    },
+                    "stats": {
+                      "type": "object",
+                      "propertyNames": {
+                        "$ref": "#/$defs/__schema91"
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "$ref": "#/$defs/__schema81"
+                          },
+                          "score": {
+                            "$ref": "#/$defs/__schema90"
+                          },
+                          "modifier": {
+                            "$ref": "#/$defs/__schema90"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "score",
+                          "modifier"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "required": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    "saves": {
+                      "type": "object",
+                      "propertyNames": {
+                        "$ref": "#/$defs/__schema91"
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "$ref": "#/$defs/__schema81"
+                          },
+                          "isProf": {
+                            "$ref": "#/$defs/__schema87"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "isProf"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "required": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    "skills": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "enum": [
+                          "acrobatics",
+                          "animal handling",
+                          "arcana",
+                          "athletics",
+                          "deception",
+                          "history",
+                          "insight",
+                          "intimidation",
+                          "investigation",
+                          "medicine",
+                          "nature",
+                          "perception",
+                          "performance",
+                          "persuasion",
+                          "religion",
+                          "sleight of hand",
+                          "stealth",
+                          "survival"
+                        ]
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "baseStat": {
+                            "$ref": "#/$defs/__schema91"
+                          },
+                          "name": {
+                            "$ref": "#/$defs/__schema81"
+                          },
+                          "isProf": {
+                            "$ref": "#/$defs/__schema90"
+                          }
+                        },
+                        "required": [
+                          "baseStat",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "required": [
+                        "acrobatics",
+                        "animal handling",
+                        "arcana",
+                        "athletics",
+                        "deception",
+                        "history",
+                        "insight",
+                        "intimidation",
+                        "investigation",
+                        "medicine",
+                        "nature",
+                        "perception",
+                        "performance",
+                        "persuasion",
+                        "religion",
+                        "sleight of hand",
+                        "stealth",
+                        "survival"
+                      ]
+                    },
+                    "vitality": {
+                      "type": "object",
+                      "properties": {
+                        "hp-dice-current": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "hp-dice-multi": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "object",
+                              "propertyNames": {
+                                "$ref": "#/$defs/__schema81"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "current": {
+                                    "$ref": "#/$defs/__schema90"
+                                  },
+                                  "total": {
+                                    "$ref": "#/$defs/__schema90"
+                                  }
+                                },
+                                "required": [
+                                  "current",
+                                  "total"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "value"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "ac": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "shield": {
+                          "type": "object",
+                          "properties": {
+                            "mod": {
+                              "$ref": "#/$defs/__schema90"
+                            },
+                            "value": {
+                              "$ref": "#/$defs/__schema87"
+                            }
+                          },
+                          "required": [
+                            "mod",
+                            "value"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "speed": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "initiative": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "hp-max": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "hp-max-bonus": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "hit-die": {
+                          "$ref": "#/$defs/__schema88"
+                        },
+                        "isDying": {
+                          "$ref": "#/$defs/__schema87"
+                        },
+                        "hp-current": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "hp-temp": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "death-saves-success": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "death-saves-fail": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "proficiency-bonus": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "passive-perception": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "darkvision": {
+                          "$ref": "#/$defs/__schema96"
+                        }
+                      },
+                      "required": [
+                        "hp-dice-current",
+                        "hp-dice-multi",
+                        "ac",
+                        "shield",
+                        "speed",
+                        "initiative",
+                        "hp-max",
+                        "hp-max-bonus",
+                        "hit-die",
+                        "isDying",
+                        "hp-current",
+                        "hp-temp",
+                        "death-saves-success",
+                        "death-saves-fail",
+                        "proficiency-bonus",
+                        "passive-perception",
+                        "darkvision"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "attunementsList": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "$ref": "#/$defs/__schema81"
+                          },
+                          "checked": {
+                            "$ref": "#/$defs/__schema87"
+                          },
+                          "value": {
+                            "$ref": "#/$defs/__schema81"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "checked",
+                          "value"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "equipmentList": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "$ref": "#/$defs/__schema81"
+                          },
+                          "name": {
+                            "$ref": "#/$defs/__schema88"
+                          },
+                          "onCharacter": {
+                            "$ref": "#/$defs/__schema87"
+                          },
+                          "isMagic": {
+                            "$ref": "#/$defs/__schema87"
+                          },
+                          "isAttuned": {
+                            "$ref": "#/$defs/__schema87"
+                          },
+                          "linkedUrl": {
+                            "$ref": "#/$defs/__schema81"
+                          },
+                          "linkedType": {
+                            "type": "string",
+                            "enum": [
+                              "armor",
+                              "item",
+                              "artifact"
+                            ]
+                          },
+                          "equipmentId": {
+                            "$ref": "#/$defs/__schema1"
+                          },
+                          "notes": {
+                            "$ref": "#/$defs/__schema88"
+                          },
+                          "notesVisibility": {
+                            "$ref": "#/$defs/__schema87"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "onCharacter",
+                          "isMagic",
+                          "isAttuned",
+                          "notes",
+                          "notesVisibility"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "weaponsList": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "$ref": "#/$defs/__schema81"
+                          },
+                          "name": {
+                            "$ref": "#/$defs/__schema88"
+                          },
+                          "mod": {
+                            "$ref": "#/$defs/__schema88"
+                          },
+                          "dmg": {
+                            "$ref": "#/$defs/__schema88"
+                          },
+                          "dmgType": {
+                            "$ref": "#/$defs/__schema88"
+                          },
+                          "additionalDamage": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "$ref": "#/$defs/__schema81"
+                                },
+                                "dice": {
+                                  "$ref": "#/$defs/__schema88"
+                                },
+                                "type": {
+                                  "$ref": "#/$defs/__schema88"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "dice",
+                                "type"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "isProf": {
+                            "$ref": "#/$defs/__schema87"
+                          },
+                          "modBonus": {
+                            "$ref": "#/$defs/__schema96"
+                          },
+                          "abilityMod": {
+                            "$ref": "#/$defs/__schema81"
+                          },
+                          "notes": {
+                            "$ref": "#/$defs/__schema88"
+                          },
+                          "notesVisibility": {
+                            "$ref": "#/$defs/__schema87"
+                          },
+                          "weaponId": {
+                            "$ref": "#/$defs/__schema1"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "mod",
+                          "dmg",
+                          "isProf",
+                          "modBonus",
+                          "notes",
+                          "notesVisibility"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "weapons": {
+                      "$ref": "#/$defs/__schema94"
+                    },
+                    "proficiencies": {
+                      "type": "object",
+                      "properties": {
+                        "armor": {
+                          "type": "object",
+                          "properties": {
+                            "light": {
+                              "$ref": "#/$defs/__schema87"
+                            },
+                            "medium": {
+                              "$ref": "#/$defs/__schema87"
+                            },
+                            "heavy": {
+                              "$ref": "#/$defs/__schema87"
+                            },
+                            "shield": {
+                              "$ref": "#/$defs/__schema87"
+                            }
+                          },
+                          "required": [
+                            "light",
+                            "medium",
+                            "heavy",
+                            "shield"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "weapons": {
+                          "$ref": "#/$defs/__schema88"
+                        },
+                        "languages": {
+                          "$ref": "#/$defs/__schema88"
+                        },
+                        "tools": {
+                          "$ref": "#/$defs/__schema88"
+                        },
+                        "other": {
+                          "$ref": "#/$defs/__schema88"
+                        }
+                      },
+                      "required": [
+                        "armor",
+                        "weapons",
+                        "languages",
+                        "tools",
+                        "other"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "text": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "enum": [
+                          "attacks",
+                          "traits",
+                          "features",
+                          "feats",
+                          "equipment",
+                          "items",
+                          "appearance",
+                          "background",
+                          "allies",
+                          "personality",
+                          "ideals",
+                          "bonds",
+                          "flaws",
+                          "quests",
+                          "notes-1",
+                          "notes-2",
+                          "notes-3",
+                          "notes-4",
+                          "notes-5",
+                          "notes-6",
+                          "prof"
+                        ]
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "value": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "$ref": "#/$defs/__schema81"
+                              },
+                              "data": {
+                                "$ref": "#/$defs/__schema97"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "data"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "isHidden": {
+                            "$ref": "#/$defs/__schema87"
+                          }
+                        },
+                        "required": [
+                          "value"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "required": [
+                        "attacks",
+                        "traits",
+                        "features",
+                        "feats",
+                        "equipment",
+                        "items",
+                        "appearance",
+                        "background",
+                        "allies",
+                        "personality",
+                        "ideals",
+                        "bonds",
+                        "flaws",
+                        "quests",
+                        "notes-1",
+                        "notes-2",
+                        "notes-3",
+                        "notes-4",
+                        "notes-5",
+                        "notes-6",
+                        "prof"
+                      ]
+                    },
+                    "coins": {
+                      "type": "object",
+                      "properties": {
+                        "gp": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "sp": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "cp": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "pp": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "ep": {
+                          "$ref": "#/$defs/__schema96"
+                        },
+                        "total": {
+                          "$ref": "#/$defs/__schema96"
+                        }
+                      },
+                      "required": [
+                        "gp",
+                        "sp",
+                        "cp",
+                        "pp",
+                        "ep",
+                        "total"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "resources": {
+                      "$ref": "#/$defs/__schema94"
+                    },
+                    "bonusesSkills": {
+                      "$ref": "#/$defs/__schema94"
+                    },
+                    "bonusesStats": {
+                      "$ref": "#/$defs/__schema94"
+                    },
+                    "conditions": {
+                      "$ref": "#/$defs/__schema80"
+                    },
+                    "avatar": {
+                      "type": "object",
+                      "properties": {
+                        "jpeg": {
+                          "$ref": "#/$defs/__schema81"
+                        },
+                        "webp": {
+                          "$ref": "#/$defs/__schema81"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "createdAt": {
+                      "$ref": "#/$defs/__schema81"
+                    }
+                  },
+                  "required": [
+                    "isDefault",
+                    "jsonType",
+                    "template",
+                    "name",
+                    "info",
+                    "subInfo",
+                    "spellsInfo",
+                    "spells",
+                    "spellsPact",
+                    "proficiency",
+                    "stats",
+                    "saves",
+                    "skills",
+                    "vitality",
+                    "attunementsList",
+                    "weaponsList",
+                    "weapons",
+                    "proficiencies",
+                    "text",
+                    "coins",
+                    "resources",
+                    "bonusesSkills",
+                    "bonusesStats",
+                    "conditions",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                },
+                "externalLssId": {
+                  "$ref": "#/$defs/__schema98"
+                }
+              },
+              "required": [
+                "tags",
+                "character"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "tags": {
+                  "$ref": "#/$defs/__schema73"
+                },
+                "portraitId": {
+                  "$ref": "#/$defs/__schema74"
+                },
+                "classIds": {
+                  "$ref": "#/$defs/__schema75"
+                },
+                "subclassIds": {
+                  "$ref": "#/$defs/__schema75"
+                },
+                "raceId": {
+                  "$ref": "#/$defs/__schema76"
+                },
+                "subraceId": {
+                  "$ref": "#/$defs/__schema77"
+                },
+                "backgroundId": {
+                  "$ref": "#/$defs/__schema78"
+                },
+                "spellIds": {
+                  "$ref": "#/$defs/__schema75"
+                },
+                "equipmentIds": {
+                  "$ref": "#/$defs/__schema75"
+                },
+                "conditionIds": {
+                  "$ref": "#/$defs/__schema75"
+                },
+                "disabledBlocks": {
+                  "$ref": "#/$defs/__schema79"
+                },
+                "spells": {
+                  "$ref": "#/$defs/__schema82"
+                },
+                "edition": {
+                  "$ref": "#/$defs/__schema85"
+                },
+                "version": {
+                  "$ref": "#/$defs/__schema86"
+                },
+                "character": {
+                  "not": {}
+                },
+                "externalLssId": {
+                  "$ref": "#/$defs/__schema98"
+                }
+              },
+              "required": [
+                "tags",
+                "externalLssId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "entityId",
+        "name",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "__schema73": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema63"
+      },
+      "uniqueItems": true
+    },
+    "__schema74": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "__schema75": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema1"
+      },
+      "uniqueItems": true
+    },
+    "__schema76": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "__schema77": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "__schema78": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "__schema79": {
+      "type": "object",
+      "properties": {
+        "info-left": {
+          "$ref": "#/$defs/__schema80"
+        },
+        "info-right": {
+          "$ref": "#/$defs/__schema80"
+        },
+        "subinfo-left": {
+          "$ref": "#/$defs/__schema80"
+        },
+        "subinfo-right": {
+          "$ref": "#/$defs/__schema80"
+        },
+        "notes-left": {
+          "$ref": "#/$defs/__schema80"
+        },
+        "notes-right": {
+          "$ref": "#/$defs/__schema80"
+        },
+        "_id": {
+          "$ref": "#/$defs/__schema81"
+        }
+      },
+      "required": [
+        "info-left",
+        "info-right",
+        "subinfo-left",
+        "subinfo-right",
+        "notes-left",
+        "notes-right",
+        "_id"
+      ],
+      "additionalProperties": false
+    },
+    "__schema80": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema81"
+      }
+    },
+    "__schema81": {
+      "type": "string"
+    },
+    "__schema82": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/__schema81"
+        },
+        "prepared": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema83"
+          }
+        },
+        "book": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema84"
+          }
+        }
+      },
+      "required": [
+        "mode",
+        "prepared",
+        "book"
+      ],
+      "additionalProperties": false
+    },
+    "__schema83": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema83"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/__schema83"
+          }
+        }
+      ]
+    },
+    "__schema84": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema84"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/__schema84"
+          }
+        }
+      ]
+    },
+    "__schema85": {
+      "$ref": "#/$defs/__schema81"
+    },
+    "__schema86": {
+      "$ref": "#/$defs/__schema81"
+    },
+    "__schema87": {
+      "type": "boolean"
+    },
+    "__schema88": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/__schema81"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "__schema89": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/__schema81"
+        },
+        "value": {
+          "$ref": "#/$defs/__schema81"
+        },
+        "code": {
+          "$ref": "#/$defs/__schema81"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "__schema90": {
+      "type": "number"
+    },
+    "__schema91": {
+      "type": "string",
+      "enum": [
+        "str",
+        "dex",
+        "con",
+        "int",
+        "wis",
+        "cha"
+      ]
+    },
+    "__schema92": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/__schema90"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "__schema93": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema87"
+      }
+    },
+    "__schema94": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/__schema81"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/__schema95"
+      }
+    },
+    "__schema95": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema95"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/__schema95"
+          }
+        }
+      ]
+    },
+    "__schema96": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/__schema90"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "__schema97": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/__schema81"
+        },
+        "text": {
+          "$ref": "#/$defs/__schema81"
+        },
+        "attrs": {
+          "$ref": "#/$defs/__schema94"
+        },
+        "marks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "$ref": "#/$defs/__schema81"
+              },
+              "attrs": {
+                "$ref": "#/$defs/__schema94"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "content": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema97"
+          }
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "__schema98": {
+      "pattern": "^[0-9a-fA-F]{24}(?![\\s\\S])",
+      "$ref": "#/$defs/__schema81"
     }
   }
 }

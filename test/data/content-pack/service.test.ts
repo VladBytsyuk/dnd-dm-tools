@@ -1,10 +1,14 @@
 // @vitest-environment node
+import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import initSqlJs from "sql.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { characterDataSchema } from "../../../src/domain/content-pack/campaignSchema";
+import { previewVaultTransfer } from "../../../src/ui/components/content-pack/VaultCampaignTransfer";
+import { EmptyFullCharacterSheet } from "../../../src/domain/models/character/FullCharacterSheet";
 import { V2Database } from "../../../src/data/content-pack/database";
 import { ContentPackService, PackDeletionConflict, PackFileUnavailable } from "../../../src/data/content-pack/service";
 import { PackSpellbookRepository } from "../../../src/data/repositories/PackSpellbookRepository";
@@ -20,7 +24,7 @@ import type { PackEntity, PackManifest } from "../../../src/domain/content-pack"
 
 const schema = readFileSync(new URL("../../../docs/v2/schemas/database-v2.sql", import.meta.url), "utf8");
 function version1Schema(): string {
-    return schema.replace(/-- catalog-v2-extensions-begin[\s\S]*?-- catalog-v2-extensions-end\n/u, "")
+    return schema.split("-- campaign-v3-extensions-begin")[0].replace(/-- catalog-v2-extensions-begin[\s\S]*?-- catalog-v2-extensions-end\n/u, "")
         .replace("prerequisite_text TEXT, description TEXT, homebrew INTEGER CHECK (homebrew IN (0,1)),", "prerequisite_text TEXT, description TEXT,")
         .replace("weight_lb REAL, price_cp INTEGER, price_text TEXT, description TEXT, homebrew INTEGER CHECK (homebrew IN (0,1)),", "weight_lb REAL, price_cp INTEGER, price_text TEXT, description TEXT,")
         .replace("weapon_type TEXT, weapon_type_order INTEGER,", "weapon_type TEXT,")
@@ -262,7 +266,7 @@ describe("SQLite v2 content packs", () => {
         await oldDb.close();
 
         const migrated = await open(storage);
-        expect(migrated.db.read(db => db.exec("PRAGMA user_version")[0].values[0][0])).toBe(2);
+        expect(migrated.db.read(db => db.exec("PRAGMA user_version")[0].values[0][0])).toBe(3);
         expect(migrated.service.get("draft:spark")?.entity).toEqual(spell("draft"));
         expect(migrated.service.packs()[0].changes).toBe(1);
         expect(migrated.db.read(db => db.exec("PRAGMA table_info(feats)")[0].values.some(row => row[1] === "homebrew"))).toBe(true);
@@ -1216,6 +1220,458 @@ describe("SQLite v2 content packs", () => {
             await db.write(sql => { sql.run("UPDATE packs SET enabled = 1"); });
             expect(db.read(sql => sql.exec("PRAGMA foreign_keys")[0].values)).toEqual([[1]]);
         }
+        await db.close();
+    });
+});
+
+describe("campaign exchange", () => {
+    it("copies a linked campaign with shared attachments and preserves its full snapshot across profiles", async () => {
+        const first = await open();
+        const bookSpell = spell("book");
+        const bookCondition: PackEntity = { entityId: "book:condition", kind: "condition", name: { en: "Invisible" }, data: { order: 0 } };
+        const book = await encode(manifest("book"), [bookSpell, bookCondition]);
+        await first.service.importPack(book);
+        const original = [
+            { entityId: "source:adventure", kind: "adventure", name: { en: "Campaign" }, data: {
+                description: "", campaignName: "Campaign", noteId: "source:note", playlistId: "source:playlist",
+                scenes: [{ sceneId: "source:stage", x: 0, y: -3.25 }, { sceneId: "source:next", x: 11, y: 0 }],
+                links: [
+                    { edgeId: "z-out", fromSceneId: "source:stage", toSceneId: "source:next", fromSide: "right", toSide: "left" },
+                    { edgeId: "a-in", fromSceneId: "source:next", toSceneId: "source:stage" },
+                ],
+            } },
+            { entityId: "source:stage", kind: "scene", name: { en: "Stage" }, data: {
+                campaignName: "", noteId: "source:note", trackId: "source:track", encounterIds: ["source:battle"],
+            } },
+            { entityId: "source:next", kind: "scene", name: { en: "Next" }, data: { encounterIds: [] } },
+            { entityId: "source:playlist", kind: "playlist", name: { en: "Playlist" }, data: {
+                atmosphere: "", items: [{ itemId: "last", trackId: "source:track" }, { itemId: "first", trackId: "source:track" }],
+            } },
+            { entityId: "source:track", kind: "track", name: { en: "Track" }, data: {
+                atmosphere: "Night", loop: false, normalAudioId: "source:shared", combatAudioId: "source:combat",
+            } },
+            { entityId: "source:shared", kind: "asset", name: { en: "Normal" }, data: { fileName: "normal.mp3", mediaType: "audio/mpeg", byteLength: 2 } },
+            { entityId: "source:combat", kind: "asset", name: { en: "Combat" }, data: { fileName: "combat.ogg", mediaType: "audio/ogg", byteLength: 2 } },
+            { entityId: "source:portrait", kind: "asset", name: { en: "Portrait" }, data: { fileName: "portrait.png", mediaType: "image/png", byteLength: 2 } },
+            note("source", "[Книга](dnd:book:spark) [Копия](<dnd:extras:spark#heading> \"Title\") ![Audio](dnd:source:shared) `[x](dnd:extras:spark)`\n\n[Reference][character]\n\n[character]: dnd:source:pc"),
+            { entityId: "source:battle", kind: "encounter", name: { en: "Current battle" }, data: {
+                round: 2, activeParticipantId: "7", noteId: "source:note",
+                participants: [
+                    { participantId: "9", name: "Guard", side: "enemy", initiative: 1.5, initiativeModifier: -1,
+                        armorClass: 0, passivePerception: 0, hpCurrent: 0, hpTemporary: 0, hpMax: 1,
+                        isDead: true, conditions: [], spellSlots: [], isConcentrating: false },
+                    { participantId: "7", name: "Hero", side: "pc", initiative: 0, initiativeModifier: 0,
+                        armorClass: 15, passivePerception: 10, hpCurrent: 1, hpTemporary: 0, hpMax: 1,
+                        isDead: false, characterSheetId: "source:pc", imageId: "source:portrait", colorHex: "#224466",
+                        conditions: [{ conditionId: "book:condition", expiresOnRound: null }, { conditionId: "source:condition", expiresOnRound: 3 }],
+                        spellSlots: [{ level: 2, used: 0, total: 0 }, { level: 1, used: 1, total: 2 }],
+                        resources: [{ resourceId: "z", name: "First", used: 0, total: 0 }, { resourceId: "a", name: "Second", used: 1, total: 1 }],
+                    },
+                ],
+            } },
+            { entityId: "source:condition", kind: "condition", name: { en: "Bruised" }, data: { order: 5 } },
+        ] satisfies PackEntity[];
+        const defaultSheet = EmptyFullCharacterSheet();
+        const character = characterDataSchema.parse(defaultSheet.data);
+        character.info.classes = { name: "classes", code: "", value: [{ className: "Warrior", subclassName: "Scout", level: 2 }] };
+        character.info.experience.value = "Milestone 2";
+        character.subInfo.eyes.value = "Blue";
+        character.text.appearance = { isHidden: false, value: { id: "appearance", data: {
+            type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Scars\0 and ink",
+                marks: [{ type: "bold", attrs: { intensity: 0 } }] }] }],
+        } } };
+        character.equipmentList = [{ id: "rope", name: { value: "Rope" }, onCharacter: false, isMagic: false, isAttuned: false, notes: { value: "" }, notesVisibility: false }];
+        character.weaponsList = [{ id: "blade", name: { value: "Blade" }, mod: { value: "+0" }, dmg: { value: "1d4" },
+            additionalDamage: [{ id: "fire", dice: { value: "1" }, type: { value: "fire" } }], isProf: false,
+            modBonus: { value: 0 }, notes: { value: "" }, notesVisibility: false }];
+        character.spells.levels[0].spells = [{ id: "spark", name: "Spark", level: 0, preparationState: "always", spellId: "extras:spark" }];
+        character.spells.pact = { slotLevel: 1, slotCountOverride: 0, slotsUsed: [false, true] };
+        character.resources = { arbitrary: { used: 0, checked: false, blocks: [{}, [], null] } };
+        character.avatar = { jpeg: "" };
+        character.vitality["hp-dice-multi"].value = { d8: { current: 0, total: 3 } };
+        const pc: PackEntity = { entityId: "source:pc", kind: "character-sheet", name: { en: "Hero" }, data: {
+            tags: ["zeta", "alpha"], character, portraitId: "source:portrait", equipmentIds: [], spellIds: ["book:spark", "extras:spark"],
+            externalLssId: "0123456789abcdef01234567", disabledBlocks: defaultSheet.disabledBlocks, spells: defaultSheet.spells,
+            edition: defaultSheet.edition, version: defaultSheet.version,
+        } };
+        await first.service.importPack(await encode(manifest("extras"), [spell("extras"), note("extras", "another")]));
+        await first.service.importPack(await encode(manifest("source", "2024", ["book", "extras"]), [...original, pc],
+            new Map([["shared", Uint8Array.of(1, 2)], ["combat", Uint8Array.of(3, 4)], ["portrait", Uint8Array.of(5, 6)]])));
+
+        const chosen = [...original.filter(row => row.kind !== "asset").map(row => row.entityId), pc.entityId, "extras:note", "extras:spark"];
+        const { bytes, idMap, diagnostics } = await first.service.assemble(manifest("travel"), chosen);
+        expect(diagnostics).toEqual([]);
+        expect(idMap.get("extras:note")).toBe("travel:note-2");
+        expect(idMap.get("extras:spark")).toBe("travel:spark");
+        expect([...idMap.values()].filter(id => id === "travel:shared")).toHaveLength(1);
+        const reader = await openPack(byteArraySource(bytes));
+        expect(reader.manifest.dependencies).toEqual([{ packId: "book" }]);
+        const { entities } = await reader.readEntities();
+        const copiedNote = entities.find(entity => entity.entityId === "travel:note");
+        expect(copiedNote?.data).toEqual({ markdown: "[Книга](dnd:book:spark) [Копия](<dnd:travel:spark#heading> \"Title\") ![Audio](dnd:travel:shared) `[x](dnd:extras:spark)`\n\n[Reference][character]\n\n[character]: dnd:travel:pc" });
+        for (const entity of entities) expect(first.service.get(entity.entityId)?.entity).toEqual(entity);
+        const projected = first.db.read(db => db.exec("SELECT name, subclass_name, level FROM character_classes WHERE pack_id = 'travel'")[0].values);
+        expect(projected).toEqual([["Warrior", "Scout", 2]]);
+        const incoming = first.db.read(db => db.exec("SELECT field_path FROM entity_link_targets WHERE from_pack_id = 'travel' AND from_local_id = 'adventure' AND to_local_id = 'stage'")[0].values);
+        expect(incoming).toEqual([["scenes[0].sceneId"]]);
+        await expect(first.service.remove("travel:stage")).rejects.toBeInstanceOf(PackDeletionConflict);
+        await expect(first.service.remove("travel:track")).rejects.toBeInstanceOf(PackDeletionConflict);
+        await expect(first.service.remove("travel:condition")).rejects.toBeInstanceOf(PackDeletionConflict);
+        await first.service.remove("travel:note-2");
+        await first.service.undoDelete("travel:note-2");
+        expect(first.service.resolve("travel:note-2").status).toBe("available");
+
+        const oldAudio = first.service.get("travel:combat")!;
+        const editedAudio = { ...oldAudio.entity, data: { fileName: "new.ogg", mediaType: "audio/ogg", byteLength: 3 } } as PackEntity;
+        const revisedBytes = Uint8Array.of(8, 9, 10);
+        await first.service.edit(editedAudio, oldAudio.revision, revisedBytes);
+        await first.db.close();
+        const restarted = await open(first.storage);
+        expect(await restarted.service.asset("travel:combat")).toEqual(revisedBytes);
+        expect(await restarted.service.exportPack("travel")).toEqual(bytes);
+        await restarted.service.save("travel", "portable-revision");
+
+        const second = await open();
+        await second.service.importPack(book);
+        const portable = await restarted.service.exportPack("travel");
+        await second.service.importPack(portable);
+        for (const entity of entities) expect(second.service.get(entity.entityId)?.entity).toEqual(entity.entityId === "travel:combat" ? editedAudio : entity);
+        expect(await second.service.asset("travel:combat")).toEqual(revisedBytes);
+        expect(await second.service.asset("travel:shared")).toEqual(Uint8Array.of(1, 2));
+        expect(second.service.resolveLink("travel:note", "book:spark").status).toBe("available");
+        expect(second.db.read(db => db.exec("PRAGMA foreign_key_check"))).toEqual([]);
+        await second.db.close();
+        await restarted.db.close();
+    });
+
+    it("migrates schema 2 to schema 3 while preserving published media and pending changes", async () => {
+        const storage = new MemoryStorage();
+        const legacyDb = await V2Database.open(SQL, storage, schema.split("-- campaign-v3-extensions-begin")[0]);
+        const legacy = new ContentPackService(legacyDb, storage);
+        const track: PackEntity = { entityId: "legacy:track", kind: "track", name: { en: "Track" }, data: {
+            normalAudioId: "legacy:audio", loop: false,
+        } };
+        const asset: PackEntity = { entityId: "legacy:audio", kind: "asset", name: { en: "Audio" }, data: {
+            fileName: "audio.wav", mediaType: "audio/wav", byteLength: 1,
+        } };
+        await legacy.importPack(await encode(manifest("legacy"), [track, asset], new Map([["audio", Uint8Array.of(42)]])));
+        const revised = { ...track, data: { ...track.data, atmosphere: "" } };
+        await legacy.edit(revised, legacy.get(track.entityId)!.revision);
+        await legacyDb.close();
+        const migrated = await open(storage);
+        expect(migrated.db.read(db => db.exec("PRAGMA user_version")[0].values[0][0])).toBe(3);
+        expect(migrated.service.get(track.entityId)?.entity).toEqual(revised);
+        expect(await migrated.service.asset(asset.entityId)).toEqual(Uint8Array.of(42));
+        await migrated.service.attachTrackAudio(revised, migrated.service.get(track.entityId)!.revision, "combatAudioId",
+            "battle.wav", "audio/wav", Uint8Array.of(43));
+        const reloaded = migrated.service.get(track.entityId)?.entity;
+        expect(reloaded?.kind).toBe("track");
+        if (reloaded?.kind === "track") {
+            expect(await migrated.service.asset(reloaded.data.combatAudioId!)).toEqual(Uint8Array.of(43));
+        }
+        await migrated.db.close();
+    });
+
+    it("rejects a corrupt draft asset and avoids partially installing a failed assembly", async () => {
+        const first = await open();
+        await first.service.createPack(manifest("campaign"));
+        const asset = { entityId: "campaign:sound", kind: "asset", name: { en: "Sound" },
+            data: { fileName: "sound.wav", mediaType: "audio/wav", byteLength: 1 } } satisfies PackEntity;
+        first.storage.afterWrite = async path => {
+            if (path.startsWith("draft-assets/")) first.storage.files.set(path, Uint8Array.of(0));
+        };
+        await expect(first.service.edit(asset, undefined, Uint8Array.of(1))).rejects.toBeInstanceOf(PackFileUnavailable);
+        expect(first.service.get(asset.entityId)).toBeUndefined();
+        first.storage.afterWrite = undefined;
+        await first.service.edit(asset, undefined, Uint8Array.of(1));
+        first.storage.beforeWrite = async path => {
+            if (path.startsWith("packs/trip/")) throw new Error("file write failed");
+        };
+        await expect(first.service.assemble(manifest("trip"), [asset.entityId])).rejects.toThrow("file write failed");
+        expect(first.service.get("trip:sound")).toBeUndefined();
+        expect(first.service.packs().map(item => item.manifest.packId)).toEqual(["campaign"]);
+        await first.db.close();
+    });
+});
+
+describe("campaign review regressions", () => {
+    it("keeps unavailable audio as diagnosed dependencies and copies it after enablement or undo", async () => {
+        const { db, service } = await open();
+        const assetPack = (id: string, ruleset: PackManifest["ruleset"]) => encode(manifest(id, ruleset), [
+            { entityId: `${id}:sound`, kind: "asset", name: { en: id }, data: { fileName: "sound.wav", mediaType: "audio/wav", byteLength: 1 } },
+        ], new Map([["sound", Uint8Array.of(42)]]));
+        await service.importPack(await assetPack("disabled", "2024"));
+        await service.importPack(await assetPack("older", "2014"));
+        await service.importPack(await assetPack("pending", "2024"));
+        await service.setPackEnabled("disabled", false);
+        await service.remove("pending:sound");
+        expect(service.entityKind("disabled:sound")).toBe("asset");
+        expect(service.entityKind("pending:sound")).toBe("asset");
+        expect(service.entityKind("missing:sound")).toBeUndefined();
+        const noteReference = note("story", "![a](dnd:disabled:sound) ![b](dnd:older:sound) ![c](dnd:pending:sound)");
+        await service.importPack(await encode(manifest("story", "2024", ["disabled", "older", "pending"]), [noteReference]));
+        const staged = service.describeAssembly(manifest("travel"), [noteReference.entityId]);
+        expect(staged.entities).toHaveLength(1);
+        expect(staged.diagnostics.map(({ code }) => code)).toEqual(["disabled-target", "wrong-ruleset", "deleted-target"]);
+        const written = await service.assemble(manifest("travel"), [noteReference.entityId]);
+        expect(written.diagnostics).toEqual(staged.diagnostics);
+        expect(service.resolveLink("travel:note", "disabled:sound").status).toBe("disabled");
+        await service.setPackEnabled("disabled", true);
+        await service.undoDelete("pending:sound");
+        expect(service.resolveLink("travel:note", "disabled:sound").status).toBe("available");
+        const enabled = await service.assemble(manifest("travel-two"), [noteReference.entityId]);
+        expect(enabled.idMap.has("disabled:sound")).toBe(true);
+        expect(enabled.idMap.has("pending:sound")).toBe(true);
+        expect(await service.asset(enabled.idMap.get("disabled:sound")!)).toEqual(Uint8Array.of(42));
+        expect(enabled.diagnostics.map(({ code }) => code)).toEqual(["wrong-ruleset"]);
+        await db.close();
+    });
+
+    it.each(["readback", "confirmation"])("removes rejected draft audio and retains recoverable audio after %s fails", async failure => {
+        const { db, service, storage } = await open();
+        const track: Extract<PackEntity, {kind: "track"}> = {
+            entityId: "story:track", kind: "track", name: { en: "Track" }, data: { loop: false },
+        };
+        await service.importPack(await encode(manifest("story"), [track]));
+        const stale = service.get(track.entityId)!.revision;
+        const latest = { ...track, data: { ...track.data, atmosphere: "Night" } };
+        await service.edit(latest, stale);
+        const drafts = () => [...storage.files.keys()].filter(path => path.startsWith("draft-assets/"));
+        await expect(service.attachTrackAudio(track, stale, "normalAudioId", "a.wav", "audio/wav", Uint8Array.of(1)))
+            .rejects.toThrow("Карточка изменилась");
+        expect(drafts()).toEqual([]);
+        const previousGeneration = [...storage.files.keys()].filter(path => path.startsWith("database."));
+        storage.beforeWrite = async path => {
+            if (path.startsWith("database.")) throw new Error("SQLite generation was not written");
+        };
+        await expect(service.attachTrackAudio(latest, service.get(track.entityId)!.revision,
+            "normalAudioId", "a.wav", "audio/wav", Uint8Array.of(1))).rejects.toThrow("generation was not written");
+        expect(drafts()).toEqual([]);
+        expect(service.get(track.entityId)?.entity).toEqual(latest);
+        expect([...storage.files.keys()].filter(path => path.startsWith("database."))).toEqual(previousGeneration);
+        storage.beforeWrite = undefined;
+        const read = storage.read.bind(storage);
+        if (failure === "readback") {
+            storage.read = async path => {
+                if (path.startsWith("database.")) throw new Error("SQLite readback failed");
+                return read(path);
+            };
+        } else {
+            storage.afterWrite = async path => {
+                if (path.startsWith("database.")) throw new Error("SQLite filesystem acknowledgement lost");
+            };
+            storage.confirm = async path => {
+                if (path.startsWith("database.")) throw new Error("SQLite filesystem acknowledgement lost");
+            };
+        }
+        await expect(service.attachTrackAudio(latest, service.get(track.entityId)!.revision,
+            "combatAudioId", "b.wav", "audio/wav", Uint8Array.of(2, 3))).rejects.toThrow(
+            failure === "readback" ? "Could not determine" : "acknowledgement lost");
+        expect(drafts()).toHaveLength(1);
+        await db.close();
+        storage.read = read;
+        storage.afterWrite = undefined;
+        storage.confirm = undefined;
+        const reopened = await open(storage);
+        const entity = reopened.service.get(track.entityId)?.entity;
+        expect(entity?.kind).toBe("track");
+        if (entity?.kind === "track") {
+            expect(await reopened.service.asset(entity.data.combatAudioId!)).toEqual(Uint8Array.of(2, 3));
+        }
+        await reopened.db.close();
+    });
+
+    it("keeps a disabled ally's monster link and a disabled enemy's character-sheet link", async () => {
+        const first = await open();
+        const second = await open();
+        vi.stubGlobal("crypto", webcrypto);
+        try {
+            const book = await encode(manifest("book"), [
+                { entityId: "book:goblin", kind: "monster", name: { en: "Goblin" },
+                    data: { type: "humanoid", challengeRating: "1/4", images: [] } },
+                { entityId: "book:hero", kind: "character-sheet", name: { en: "Hero" },
+                    data: { tags: [], externalLssId: "0123456789abcdef01234567" } },
+            ]);
+            await first.service.importPack(book);
+            await first.service.setPackEnabled("book", false);
+            const stats = { initiative: 1, initiativeModifier: 0, armorClass: 10, passivePerception: 10, hpCurrent: 1,
+                hpMax: 1, hpTemporary: 0, isDead: false, conditions: [] };
+            const plugin = {
+                getMediaState: () => ({ tracks: [], playlists: [], scenes: [], adventures: [], audioFiles: [] }),
+                getEncounterManager: () => ({ current: { encounter: { name: "Бой", participants: [
+                    { ...stats, id: 1, name: "Союзный гоблин", side: "pc", url: "book:goblin" },
+                    { ...stats, id: 2, name: "Враждебный персонаж", side: "enemy", url: "book:hero" },
+                    { ...stats, id: 3, name: "Неизвестный", side: "enemy", url: "missing:actor" },
+                ] }, activeParticipantIndex: 0, round: 1 } }),
+            };
+            const preview = await previewVaultTransfer({} as any, first.service, ["encounter:current"], plugin as any);
+            const battle = preview.entities.find(entity => entity.kind === "encounter")!;
+            expect(battle.data.participants[0]).toMatchObject({ side: "pc", monsterId: "book:goblin" });
+            expect(battle.data.participants[0].characterSheetId).toBeUndefined();
+            expect(battle.data.participants[1]).toMatchObject({ side: "enemy", characterSheetId: "book:hero" });
+            expect(battle.data.participants[1].monsterId).toBeUndefined();
+            expect(battle.data.participants[2].monsterId).toBeUndefined();
+            expect(battle.data.participants[2].characterSheetId).toBeUndefined();
+            expect(preview.skipped).toEqual(["Бой · Неизвестный → missing:actor"]);
+            const assembled = await first.service.assemble(manifest("battle"), [], preview.entities);
+            expect(assembled.diagnostics.map(({ code }) => code)).toEqual(["disabled-target", "disabled-target"]);
+            const imported = await second.service.importPack(assembled.bytes);
+            expect(imported.diagnostics.map(({ code }) => code)).toEqual(["missing-target", "missing-target"]);
+            await second.service.importPack(book);
+            const battleId = assembled.idMap.get(battle.entityId)!;
+            expect(second.service.resolveLink(battleId, "book:goblin", ["monster"]).status).toBe("available");
+            expect(second.service.resolveLink(battleId, "book:hero", ["character-sheet"]).status).toBe("available");
+        } finally {
+            vi.unstubAllGlobals();
+            await first.db.close();
+            await second.db.close();
+        }
+    });
+
+    it("imports a sheet before the books with full spell and equipment IDs", async () => {
+        const first = await open();
+        const sheet = EmptyFullCharacterSheet();
+        const character = characterDataSchema.parse(sheet.data);
+        character.spells.levels[0].spells = [{ id: "spell", name: "Spark", preparationState: "prepared", level: 0,
+            spellId: "book:spark", linkedSpellUrl: "book:spark" }];
+        character.equipmentList = [{ id: "rope", name: { value: "Rope" }, onCharacter: true, isMagic: false, isAttuned: false,
+            notesVisibility: false, notes: { value: "" }, equipmentId: "book:rope", linkedUrl: "book:rope" }];
+        const portable: PackEntity = { entityId: "transfer:hero", name: { en: "Hero" }, kind: "character-sheet", data: { tags: [], character } };
+        const written = await first.service.assemble(manifest("travel"), [], [portable]);
+        const second = await open();
+        const imported = await second.service.importPack(written.bytes);
+        expect(imported.diagnostics.map(ref => ref.targetId)).toEqual(["book:rope", "book:spark"]);
+        await second.service.importPack(await encode(manifest("book"), [spell("book"), {
+            entityId: "book:rope", name: { en: "Rope" }, kind: "equipment", data: { description: "", categories: [] },
+        }]));
+        expect(second.service.resolveLink("travel:hero", "book:rope").status).toBe("available");
+        expect(second.service.resolveLink("travel:hero", "book:spark").status).toBe("available");
+        await first.db.close();
+        await second.db.close();
+    });
+});
+
+describe("staged campaign artifact ownership", () => {
+    it.each(["assembly", "replacement", "asset edit"] as const)(
+        "removes only the staged file on definite SQLite rejection and recovers it after readback fails during %s",
+        async operation => {
+            const { db, service, storage } = await open();
+            const audio: Extract<PackEntity, { kind: "asset" }> = {
+                entityId: "story:sound", kind: "asset", name: { en: "Sound" },
+                data: { fileName: "sound.wav", mediaType: "audio/wav", byteLength: 1 },
+            };
+            const original = await encode(manifest("story"), [audio], new Map([["sound", Uint8Array.of(1)]]));
+            await service.importPack(original);
+            await service.edit(audio, service.get(audio.entityId)!.revision, Uint8Array.of(2));
+            if (operation === "replacement") await service.save("story", "save-existing-draft");
+            const published = await service.exportPack("story");
+            const previousBytes = await service.asset(audio.entityId);
+            const changed = { ...audio, data: { ...audio.data, fileName: "new.wav" } };
+            const newer = await encode({ ...manifest("story"), version: 3 }, [changed], new Map([["sound", Uint8Array.of(3)]]));
+            const apply = () => {
+                if (operation === "assembly") return service.assemble(manifest("travel"), [audio.entityId]);
+                if (operation === "replacement") return service.importPack(newer, { replace: true });
+                return service.edit(changed, service.get(audio.entityId)!.revision, Uint8Array.of(3));
+            };
+            const artifactPaths = () => [...storage.files.keys()].filter(path => !path.startsWith("database."));
+            const previous = artifactPaths();
+            storage.beforeWrite = async path => {
+                if (path.startsWith("database.")) throw new Error("SQLite generation was not written");
+            };
+            await expect(apply()).rejects.toThrow("generation was not written");
+            expect(artifactPaths()).toEqual(previous);
+            expect(await service.exportPack("story")).toEqual(published);
+            expect(await service.asset(audio.entityId)).toEqual(previousBytes);
+            expect(service.get("travel:sound")).toBeUndefined();
+            await db.close();
+            storage.beforeWrite = undefined;
+
+            const continued = await open(storage);
+            expect(artifactPaths()).toEqual(previous);
+            expect(await continued.service.asset(audio.entityId)).toEqual(previousBytes);
+            const read = storage.read.bind(storage);
+            storage.read = async path => {
+                if (path.startsWith("database.")) throw new Error("SQLite readback failed");
+                return read(path);
+            };
+            const retry = () => {
+                if (operation === "assembly") return continued.service.assemble(manifest("travel"), [audio.entityId]);
+                if (operation === "replacement") return continued.service.importPack(newer, { replace: true });
+                return continued.service.edit(changed, continued.service.get(audio.entityId)!.revision, Uint8Array.of(3));
+            };
+            await expect(retry()).rejects.toThrow("Could not determine");
+            const added = artifactPaths().filter(path => !previous.includes(path));
+            expect(added).toHaveLength(1);
+            expect(added[0]).toMatch(operation === "asset edit" ? /^draft-assets\/story\// : /^packs\//);
+            expect(artifactPaths()).toEqual(expect.arrayContaining(previous));
+            await continued.db.close();
+            storage.read = read;
+
+            const recovered = await open(storage);
+            expect(await recovered.service.asset(operation === "assembly" ? "travel:sound" : audio.entityId))
+                .toEqual(operation === "assembly" ? previousBytes : Uint8Array.of(3));
+            expect(await recovered.service.exportPack("story")).toEqual(operation === "replacement" ? newer : published);
+            expect(artifactPaths()).toEqual(expect.arrayContaining([...previous, ...added]));
+            await recovered.db.close();
+        },
+    );
+
+    it("discards the duplicate staging file when a concurrent identical import has an uncertain readback", async () => {
+        const { db, service, storage } = await open();
+        const packageBytes = await encode(manifest("story"), [note("story", "Shared snapshot")]);
+        const bothStaged = signal();
+        let packageWrites = 0;
+        let generationWrites = 0;
+        let inaccessibleGeneration: string | undefined;
+        storage.beforeWrite = async path => {
+            if (path.startsWith("packs/story/")) {
+                if (++packageWrites === 2) bothStaged.release();
+                await bothStaged.wait;
+            } else if (path.startsWith("database.") && ++generationWrites === 2) {
+                inaccessibleGeneration = path;
+            }
+        };
+        const read = storage.read.bind(storage);
+        storage.read = async path => {
+            if (path === inaccessibleGeneration) throw new Error("SQLite readback failed");
+            return read(path);
+        };
+        const imports = await Promise.allSettled([service.importPack(packageBytes), service.importPack(packageBytes)]);
+        expect(imports.map(result => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+        expect([...storage.files.keys()].filter(path => path.startsWith("packs/story/"))).toHaveLength(1);
+        await db.close();
+        storage.read = read;
+        const recovered = await open(storage);
+        expect(await recovered.service.exportPack("story")).toEqual(packageBytes);
+        await recovered.db.close();
+    });
+
+    it("keeps the winning package and the winning draft when concurrent writers target the same record", async () => {
+        const { db, service, storage } = await open();
+        const audio: Extract<PackEntity, { kind: "asset" }> = {
+            entityId: "story:sound", kind: "asset", name: { en: "Sound" },
+            data: { fileName: "sound.wav", mediaType: "audio/wav", byteLength: 1 },
+        };
+        const original = await encode(manifest("story"), [audio], new Map([["sound", Uint8Array.of(1)]]));
+        await service.importPack(original);
+        const assemblies = await Promise.allSettled([
+            service.assemble(manifest("travel"), [audio.entityId]),
+            service.assemble(manifest("travel"), [audio.entityId]),
+        ]);
+        expect(assemblies.map(result => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+        expect([...storage.files.keys()].filter(path => path.startsWith("packs/travel/"))).toHaveLength(1);
+        expect(await service.asset("travel:sound")).toEqual(Uint8Array.of(1));
+
+        const revision = service.get(audio.entityId)!.revision;
+        const changes = await Promise.allSettled([
+            service.edit(audio, revision, Uint8Array.of(2)),
+            service.edit(audio, revision, Uint8Array.of(3)),
+        ]);
+        expect(changes.map(result => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+        expect([...storage.files.keys()].filter(path => path.startsWith("draft-assets/"))).toHaveLength(1);
+        expect(await service.asset(audio.entityId)).toEqual(Uint8Array.of(changes[0].status === "fulfilled" ? 2 : 3));
+        expect(await service.exportPack("story")).toEqual(original);
+        expect(await service.asset("travel:sound")).toEqual(Uint8Array.of(1));
         await db.close();
     });
 });

@@ -29,3 +29,26 @@ describe("dndpack v1 schemas", () => {
         expect(packEntitySchema.safeParse({ ...note, data: { ...note.data, filePath: "vault/note.md" } }).success).toBe(false);
     });
 });
+
+it("validates campaign-local IDs, graph endpoints and the active combatant", () => {
+    const adventure = { entityId: "campaign:story", kind: "adventure", name: { en: "Adventure" }, data: {
+        scenes: [{ sceneId: "campaign:scene", x: 0, y: 1 }],
+        links: [{ edgeId: "edge", fromSceneId: "campaign:scene", toSceneId: "campaign:scene" }],
+    } };
+    expect(packEntitySchema.safeParse(adventure).success).toBe(true);
+    expect(packEntitySchema.safeParse({ ...adventure, data: { ...adventure.data,
+        scenes: [...adventure.data.scenes, ...adventure.data.scenes] } }).success).toBe(false);
+    expect(packEntitySchema.safeParse({ ...adventure, data: { ...adventure.data,
+        links: [{ ...adventure.data.links[0], toSceneId: "campaign:outside" }] } }).success).toBe(false);
+    expect(packEntitySchema.safeParse({ ...adventure, data: { ...adventure.data,
+        links: [...adventure.data.links, ...adventure.data.links] } }).success).toBe(false);
+    expect(packEntitySchema.safeParse({ entityId: "campaign:battle", kind: "encounter", name: adventure.name, data: {
+        participants: [], round: 1, activeParticipantId: "missing",
+    } }).success).toBe(false);
+    expect(packEntitySchema.safeParse({ entityId: "campaign:sheet", kind: "character-sheet", name: adventure.name, data: {
+        tags: [], character: { name: { value: "Only a name" } },
+    } }).success).toBe(false);
+    expect(packEntitySchema.safeParse({ entityId: "campaign:sheet", kind: "character-sheet", name: adventure.name, data: {
+        tags: [], externalLssId: "0123456789abcdef01234567",
+    } }).success).toBe(true);
+});

@@ -1,15 +1,16 @@
-import { Notice, type Plugin } from "obsidian";
+import { Notice } from "obsidian";
 import initSqlJs from "sql.js";
 import schema from "../../../../docs/v2/schemas/database-v2.sql?raw";
 import { V2Database } from "../../../data/content-pack/database";
 import { ContentPackService } from "../../../data/content-pack/service";
 import { createPackStorage } from "../../../data/content-pack/storage";
 import { ContentPackModal } from "./ContentPackModal";
+import type DndStatblockPlugin from "../../../main";
 import { registerContentPackService, unregisterContentPackService } from "./serviceRegistry";
 
 export { getContentPackService } from "./serviceRegistry";
 
-export function registerContentPackUi(plugin: Plugin): () => void {
+export function registerContentPackUi(plugin: DndStatblockPlugin): () => void {
     let ready: Promise<{ database: V2Database; service: ContentPackService }> | undefined;
     let modal: ContentPackModal | undefined;
     let closed = false;
@@ -37,7 +38,7 @@ export function registerContentPackUi(plugin: Plugin): () => void {
         callback: () => {
             void getService().then(service => {
                 if (closed || modal) return;
-                modal = new ContentPackModal(plugin.app, service, () => { modal = undefined; });
+                modal = new ContentPackModal(plugin.app, service, () => { modal = undefined; }, plugin);
                 modal.open();
             }, (error: unknown) => {
                 ready = undefined;
