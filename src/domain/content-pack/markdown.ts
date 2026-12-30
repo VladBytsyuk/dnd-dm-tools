@@ -2,8 +2,21 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 
 type Node = ReturnType<typeof fromMarkdown>["children"][number];
 
+// mdast flattens image labels to alt text. Keep the parser's opening parenthesis
+// so escaped brackets, nested links and inline code cannot shift the destination.
+const resourceStarts = new WeakMap<object, number>();
+
 export function markdownNodes(markdown: string): Node[] {
-    const pending = [...fromMarkdown(markdown).children].reverse();
+    const root = fromMarkdown(markdown, {
+        mdastExtensions: [{
+            enter: {
+                resource(token) {
+                    resourceStarts.set(this.stack[this.stack.length - 1], token.start.offset);
+                },
+            },
+        }],
+    });
+    const pending = [...root.children].reverse();
     const nodes: Node[] = [];
     while (pending.length) {
         const node = pending.pop()!;
@@ -32,9 +45,9 @@ export function linkDestinationEdits(markdown: string, replace: (url: string, ki
         const source = markdown.slice(start, end);
         // Markdown parsers also expose autolinks as link nodes.
         const autolink = /^<[^<>]+>$/.test(source);
-        const labelEnd = "children" in node ? (node.children[node.children.length - 1]?.position?.end.offset ?? start) - start : 0;
+        const resourceStart = (resourceStarts.get(node) ?? start) - start;
         const match = node.type === "definition" ? /^\[(?:\\.|[^\]])*\]:\s*/.exec(source)
-            : /\]\(\s*/.exec(source.slice(labelEnd));
+            : /^\(\s*/.exec(source.slice(resourceStart));
         if (!autolink && !match) continue;
         const replacement = replace(node.url, node.type);
         if (replacement === undefined || replacement === node.url) continue;
@@ -42,7 +55,7 @@ export function linkDestinationEdits(markdown: string, replace: (url: string, ki
             edits.push({ start, end, text: `[${node.url}](${replacement})` });
             continue;
         }
-        const offset = (node.type === "definition" ? 0 : labelEnd) + match!.index + match![0].length;
+        const offset = resourceStart + match![0].length;
         if (source[offset] === "<") {
             const close = source.indexOf(">", offset + 1);
             if (close >= 0) edits.push({ start: start + offset + 1, end: start + close, text: replacement });
