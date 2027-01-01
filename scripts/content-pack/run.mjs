@@ -18,7 +18,7 @@ try {
     await build({ bundle: true, entryPoints: ["scripts/content-pack/node.ts"], outfile: runner, platform: "node" });
     const mode = process.argv[2];
     if (mode === "examples") {
-        run(process.execPath, [runner, mode, "docs/v2/examples"]);
+        run(process.execPath, [runner, mode, "docs/v2/examples", ...process.argv.slice(3)]);
     } else if (mode === "single-book") {
         run(process.execPath, [runner, mode, scratch]);
     } else {

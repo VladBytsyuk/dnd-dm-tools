@@ -1,3 +1,4 @@
+import currentSchema from "../../../docs/v2/schemas/database-v2.sql?raw";
 import { migrateArtifactSchema } from './artifactMigration';
 import { migrateRaceSchema } from './raceMigration';
 import type { Database, SqlJsStatic } from 'sql.js';
@@ -125,38 +126,44 @@ export class V2Database {
 
     private async migrate(): Promise<void> {
         const version = Number(this.read(database => database.exec('PRAGMA user_version')[0]?.values[0]?.[0]));
-        if (version === 2) return;
-        if (version !== 1) throw new Error(`Unsupported SQLite v2 schema version: ${version}`);
+        if (version === 3) return;
+        if (version !== 1 && version !== 2) throw new Error(`Unsupported SQLite v2 schema version: ${version}`);
         await this.write(database => {
-            database.run('ALTER TABLE feats ADD COLUMN homebrew INTEGER CHECK (homebrew IN (0,1))');
-            database.run('ALTER TABLE equipment ADD COLUMN homebrew INTEGER CHECK (homebrew IN (0,1))');
-            database.run('ALTER TABLE weapons ADD COLUMN weapon_type_order INTEGER');
-            database.run('ALTER TABLE weapons ADD COLUMN homebrew INTEGER CHECK (homebrew IN (0,1))');
-            database.run('ALTER TABLE weapon_properties ADD COLUMN distance TEXT');
-            database.run('ALTER TABLE armor ADD COLUMN armor_type_order INTEGER');
-            database.run('ALTER TABLE rule_groups ADD COLUMN group_text TEXT');
-            database.run('ALTER TABLE rule_groups ADD COLUMN icon TEXT');
-            database.run('ALTER TABLE rules ADD COLUMN group_text TEXT');
-            database.run('ALTER TABLE conditions ADD COLUMN group_text TEXT');
-            database.run('ALTER TABLE conditions ADD COLUMN icon TEXT');
-            database.run('ALTER TABLE equipment_categories RENAME TO equipment_categories_v1');
-            database.run(`CREATE TABLE equipment_categories (
-                pack_id TEXT NOT NULL, local_id TEXT NOT NULL, position INTEGER NOT NULL, category TEXT NOT NULL,
-                PRIMARY KEY (pack_id, local_id, position),
-                FOREIGN KEY (pack_id, local_id) REFERENCES equipment (pack_id, local_id) ON DELETE CASCADE
-            )`);
-            database.run(`INSERT INTO equipment_categories (pack_id, local_id, position, category)
-                SELECT pack_id, local_id, row_number() OVER (PARTITION BY pack_id, local_id ORDER BY rowid) - 1, category
-                FROM equipment_categories_v1`);
-            database.run('DROP TABLE equipment_categories_v1');
-            database.run('CREATE INDEX equipment_categories_by_name ON equipment_categories (category, pack_id, local_id)');
-            migrateArtifactSchema(database);
-            migrateRaceSchema(database);
-            migrateMonsterSchema(database);
-            migrateBackgroundSchema(database);
-            migrateClassSchema(database);
-            database.run('PRAGMA user_version = 2');
+            if (version === 1) this.migrateCatalog(database);
+            const campaignMigration = currentSchema.split('-- campaign-v3-extensions-begin')[1];
+            database.run(campaignMigration);
         });
+    }
+
+    private migrateCatalog(database: Database): void {
+        database.run('ALTER TABLE feats ADD COLUMN homebrew INTEGER CHECK (homebrew IN (0,1))');
+        database.run('ALTER TABLE equipment ADD COLUMN homebrew INTEGER CHECK (homebrew IN (0,1))');
+        database.run('ALTER TABLE weapons ADD COLUMN weapon_type_order INTEGER');
+        database.run('ALTER TABLE weapons ADD COLUMN homebrew INTEGER CHECK (homebrew IN (0,1))');
+        database.run('ALTER TABLE weapon_properties ADD COLUMN distance TEXT');
+        database.run('ALTER TABLE armor ADD COLUMN armor_type_order INTEGER');
+        database.run('ALTER TABLE rule_groups ADD COLUMN group_text TEXT');
+        database.run('ALTER TABLE rule_groups ADD COLUMN icon TEXT');
+        database.run('ALTER TABLE rules ADD COLUMN group_text TEXT');
+        database.run('ALTER TABLE conditions ADD COLUMN group_text TEXT');
+        database.run('ALTER TABLE conditions ADD COLUMN icon TEXT');
+        database.run('ALTER TABLE equipment_categories RENAME TO equipment_categories_v1');
+        database.run(`CREATE TABLE equipment_categories (
+            pack_id TEXT NOT NULL, local_id TEXT NOT NULL, position INTEGER NOT NULL, category TEXT NOT NULL,
+            PRIMARY KEY (pack_id, local_id, position),
+            FOREIGN KEY (pack_id, local_id) REFERENCES equipment (pack_id, local_id) ON DELETE CASCADE
+        )`);
+        database.run(`INSERT INTO equipment_categories (pack_id, local_id, position, category)
+            SELECT pack_id, local_id, row_number() OVER (PARTITION BY pack_id, local_id ORDER BY rowid) - 1, category
+            FROM equipment_categories_v1`);
+        database.run('DROP TABLE equipment_categories_v1');
+        database.run('CREATE INDEX equipment_categories_by_name ON equipment_categories (category, pack_id, local_id)');
+        migrateArtifactSchema(database);
+        migrateRaceSchema(database);
+        migrateMonsterSchema(database);
+        migrateBackgroundSchema(database);
+        migrateClassSchema(database);
+        database.run('PRAGMA user_version = 2');
     }
 
     subscribe(listener: () => void): () => void {
@@ -164,7 +171,7 @@ export class V2Database {
         return () => this.listeners.delete(listener);
     }
 
-    write<T>(writer: (database: Database) => T | Promise<T>): Promise<T> {
+    write<T>(writer: (database: Database) => T | Promise<T>, onPossiblePublication?: () => void): Promise<T> {
         if (this.closing) return Promise.reject(new Error('SQLite v2 storage is closing'));
         const operation = this.queue.then(async () => {
             if (this.unavailable) throw new Error('SQLite v2 publication is unresolved. Reopen the storage before writing.');
@@ -174,7 +181,8 @@ export class V2Database {
                 candidate.run('BEGIN');
                 const result = await writer(candidate);
                 candidate.run('COMMIT');
-                await this.persist(candidate, exportDatabase(candidate));
+                const bytes = exportDatabase(candidate);
+                await this.persist(candidate, bytes, onPossiblePublication);
                 for (const listener of this.listeners) {
                     try { listener(); } catch (error) { console.error(error); }
                 }
@@ -198,7 +206,7 @@ export class V2Database {
         return this.closing;
     }
 
-    private async persist(candidate: Database, bytes: Uint8Array): Promise<void> {
+    private async persist(candidate: Database, bytes: Uint8Array, onPossiblePublication?: () => void): Promise<void> {
         const number = ++this.generationNumber;
         const digest = sha256(bytes);
         const generation = {
@@ -222,6 +230,7 @@ export class V2Database {
         } catch {
             // The file may already have been installed. Prevent a second
             // write based on a state that we can no longer verify.
+            onPossiblePublication?.();
             this.unavailable = true;
             throw new Error('Could not determine which SQLite v2 generation was published');
         }
@@ -230,6 +239,7 @@ export class V2Database {
             throw new Error('SQLite v2 snapshot failed readback verification');
         }
 
+        onPossiblePublication?.();
         const previous = this.current;
         if (writeInterrupted) {
             try {

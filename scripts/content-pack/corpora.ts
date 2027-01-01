@@ -1,3 +1,4 @@
+import { EmptyFullCharacterSheet } from "../../src/domain/models/character/FullCharacterSheet";
 import { byteArraySource } from "../../src/domain/content-pack";
 import type { PackEntity, PackManifest } from "../../src/domain/content-pack";
 
@@ -189,5 +190,56 @@ export function makeExamples(): PackInput[] {
             1,
             true,
         ),
+        campaignExchangeExample(),
     ];
+}
+
+function campaignExchangeExample(): PackInput {
+    const id = "campaign-exchange-2024";
+    const title = "Туманный перевал";
+    const pack = campaign(id, {
+        ...manifest(id, "2024", [{ packId: "book-2024", title: "Синтетическая книга" }]),
+        title, description: "Две сцены, повтор трека в плейлисте, снимок боя и локальный лист персонажа.",
+    }, wave(220), wave(440), 2, true);
+    const ref = (local: string) => `${id}:${local}`;
+    const character = EmptyFullCharacterSheet();
+    character.data.createdAt = "2024-01-01T00:00:00.000Z";
+    character.data.name.value = "Ива";
+    character.data.info.charClass.value = "Следопыт";
+    character.data.info.classes = { name: "classes", value: [{ className: "Следопыт", subclassName: "Охотник", level: 3 }] };
+    character.data.info.level.value = 3;
+    character.data.vitality["hp-current"].value = 9;
+    character.data.vitality["hp-max"].value = 12;
+    const prefix = pack.entities.map(entity => {
+        if (entity.kind === "scene") return { ...entity, name: { ru: entity.entityId === ref("shared") ? "У ворот" : "На перевале" },
+            data: { ...entity.data, campaignName: title, encounterIds: entity.entityId === ref("shared") ? [ref("battle")] : [] } };
+        if (entity.kind === "track") return { ...entity, name: { ru: "Сигналы перевала" }, data: { ...entity.data,
+            atmosphere: "Короткие тестовые звуковые сигналы", loop: false,
+        } };
+        return entity;
+    });
+    const adventure = record(id, "adventure", "adventure", {
+        campaignName: title, description: "На перевале ждёт разведчица. Встреча начинается у ворот.",
+        noteId: ref("note-0"), playlistId: ref("playlist"),
+        scenes: [{ sceneId: ref("shared"), x: 0, y: 0 }, { sceneId: ref("scene-1"), x: 360, y: 140 }],
+        links: [{ edgeId: "to-pass", fromSceneId: ref("shared"), toSceneId: ref("scene-1"), fromSide: "right", toSide: "left" }],
+    });
+    const playlist = record(id, "playlist", "playlist", {
+        atmosphere: "Предвестие грозы", items: [{ itemId: "approach", trackId: ref("track-0") }, { itemId: "return", trackId: ref("track-0") }],
+    });
+    const fight = record(id, "battle", "encounter", {
+        round: 2, activeParticipantId: "scout", noteId: ref("note-0"),
+        participants: [{ participantId: "scout", name: "Ива", side: "pc", initiative: 14, initiativeModifier: 2,
+            armorClass: 13, passivePerception: 12, hpCurrent: 9, hpMax: 12, hpTemporary: 0, isDead: false,
+            isConcentrating: false, characterSheetId: ref("scout"), conditions: [], spellSlots: [{ level: 1, total: 3, used: 1 }],
+        }],
+    });
+    const sheet = record(id, "scout", "character-sheet", {
+        tags: ["следопыт", "перевал"], character: character.data, disabledBlocks: character.disabledBlocks,
+        edition: character.edition, version: character.version, spellIds: ["book-2024:shared"],
+    });
+    return { ...pack, entities: [
+        ...prefix, { ...adventure, name: { ru: title } }, { ...playlist, name: { ru: "Плейлист перевала" } },
+        { ...fight, name: { ru: "Схватка у ворот" } }, { ...sheet, name: { ru: "Ива" } },
+    ] };
 }

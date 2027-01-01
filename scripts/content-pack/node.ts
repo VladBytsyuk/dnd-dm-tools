@@ -59,6 +59,7 @@ async function main() {
     const [mode, directory, audioPath, profile] = process.argv.slice(2);
     if (mode === "examples") {
         for (const input of makeExamples()) {
+            if (audioPath && input.manifest.packId !== audioPath) continue;
             await writeFile(join(directory, `${input.manifest.packId}.dndpack`), input);
         }
         return;

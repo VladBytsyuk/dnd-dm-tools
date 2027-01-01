@@ -46,3 +46,25 @@ describe("published stage 1 examples", () => {
         await expect(campaign.verifyAssets()).resolves.toBeUndefined();
     });
 });
+
+it("ships the portable campaign with a connected graph, both sound variants and an active encounter", async () => {
+    const reader = await openExample("campaign-exchange-2024");
+    const { entities } = await reader.readEntities();
+    const adventure = entities.find(entity => entity.kind === "adventure");
+    const playlist = entities.find(entity => entity.kind === "playlist");
+    const character = entities.find(entity => entity.kind === "character-sheet");
+    const encounter = entities.find(entity => entity.kind === "encounter");
+    expect(adventure?.data).toMatchObject({
+        scenes: [{ sceneId: "campaign-exchange-2024:shared" }, { sceneId: "campaign-exchange-2024:scene-1" }],
+        links: [{ fromSide: "right", toSide: "left" }],
+    });
+    expect(playlist?.data).toMatchObject({ items: [
+        { trackId: "campaign-exchange-2024:track-0" }, { trackId: "campaign-exchange-2024:track-0" },
+    ] });
+    expect(encounter?.data).toMatchObject({ round: 2, activeParticipantId: "scout", participants: [{ characterSheetId: character?.entityId }] });
+    expect(character?.data).toMatchObject({ character: { name: { value: "Ива" } } });
+    expect(entities.find(entity => entity.kind === "track")?.data).toMatchObject({
+        normalAudioId: "campaign-exchange-2024:asset-0", combatAudioId: "campaign-exchange-2024:asset-1",
+    });
+    await expect(reader.verifyAssets()).resolves.toBeUndefined();
+});

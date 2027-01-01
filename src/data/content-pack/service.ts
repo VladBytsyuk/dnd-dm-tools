@@ -1,3 +1,4 @@
+import { assembleEntities } from "../../domain/content-pack/assembly";
 import { randomUUID } from "node:crypto";
 import type { Database, SqlValue } from "sql.js";
 import { byteArraySource, entityIdSchema, openPack, packEntitySchema, packIdSchema, packLimits, packManifestSchema, writePack } from "../../domain/content-pack";
@@ -120,12 +121,14 @@ function remember(db: Database, packId: string, operationId: string, result: Pub
 
 function resolveReference(db: Database): ResolveExternalEntity {
     return id => {
-        const row = rows(db, `SELECT e.kind, p.ruleset, a.media_type FROM entities e
+        const row = rows(db, `SELECT e.kind, p.ruleset, a.media_type, p.enabled, c.change_kind FROM entities e
             JOIN packs p USING (pack_id) LEFT JOIN assets a USING (pack_id, local_id)
+            LEFT JOIN entity_changes c USING (pack_id, local_id)
             WHERE e.pack_id = ? AND e.local_id = ?`, splitId(id))[0];
         if (row) return {
             kind: String(row[0]), ruleset: row[1] as PackManifest["ruleset"],
             mediaType: row[2] === null ? undefined : String(row[2]),
+            availability: row[4] === "delete" ? "deleted-target" : row[3] !== 1 ? "disabled-target" : undefined,
         };
     };
 }
@@ -290,6 +293,37 @@ export class ContentPackService {
     edit(input: PackEntity, expectedRevision?: string, bytes?: Uint8Array): Promise<void> {
         return this.track(() => this.editOperation(input, expectedRevision, bytes));
     }
+    attachTrackAudio(track: Extract<PackEntity, { kind: "track" }>, expectedRevision: string,
+        slot: "normalAudioId" | "combatAudioId", fileName: string, mediaType: string, bytes: Uint8Array): Promise<void> {
+        return this.track(async () => {
+            const ids = splitId(track.entityId);
+            const asset = packEntitySchema.parse({
+                entityId: `${ids[0]}:audio-${randomUUID()}`, kind: "asset", name: { ru: fileName },
+                data: { fileName, mediaType, byteLength: bytes.byteLength },
+            });
+            if (!mediaType.startsWith("audio/")) throw new Error("Выберите аудиофайл.");
+            const next = packEntitySchema.parse({ ...track, data: { ...track.data, [slot]: asset.entityId } });
+            const assetIds = splitId(asset.entityId);
+            const file = await this.pinAsset(assetIds[0], asset, bytes);
+            let mayBePublished = false;
+            try {
+                await this.database.write(db => {
+                    const state = entityState(db, ids);
+                    checkRevision(state, expectedRevision);
+                    if (!state || state[1] === "delete" || state[4] !== "track") throw new Error("Трек недоступен.");
+                    writeEntity(db, asset, randomUUID());
+                    this.recordDraftAsset(db, assetIds, file);
+                    markChange(db, assetIds, "create");
+                    writeEntity(db, next, randomUUID());
+                    markChange(db, ids, state[1] === "create" ? "create" : "update");
+                }, () => { mayBePublished = true; });
+            } catch (error) {
+                if (!mayBePublished) await this.storage.remove(file.path).catch(() => {});
+                throw error;
+            }
+        });
+    }
+
     editVisible(input: PackEntity, expectedRevision: string): Promise<void> {
         return this.track(() => this.editOperation(input, expectedRevision, undefined, false, true));
     }
@@ -314,6 +348,83 @@ export class ContentPackService {
     }
     exportPack(packId: string): Promise<Uint8Array> { return this.track(() => this.exportPackOperation(packId)); }
     asset(id: string): Promise<Uint8Array> { return this.track(() => this.assetOperation(id)); }
+
+    assemble(input: PackManifest, selectedIds: readonly string[], additions: readonly PackEntity[] = [],
+        attached: ReadonlyMap<string, Uint8Array> = new Map()): Promise<{ bytes: Uint8Array; idMap: ReadonlyMap<string, string>; diagnostics: ReferenceDiagnostic[] }> {
+        return this.track(async () => {
+            const { assembly, imported, selected } = this.prepareAssembly(input, selectedIds, additions);
+            const assets = new Map<string, PackSource>();
+            for (const [id, { entity }] of selected) {
+                if (entity.kind !== "asset") continue;
+                const bytes = imported.has(id) ? attached.get(id) : await this.assetOperation(id);
+                if (!bytes) throw new Error(`Байты вложения не найдены: ${id}`);
+                assets.set(splitId(assembly.idMap.get(id)!)[1], byteArraySource(Uint8Array.from(bytes)));
+            }
+            const blocks: Uint8Array[] = [];
+            let length = 0;
+            await writePack({ manifest: assembly.manifest, entities: assembly.entities, assets }, { async write(bytes) {
+                blocks.push(bytes);
+                length += bytes.length;
+            } });
+            const bytes = combine(blocks, length);
+            const assertOriginals = (db: Database) => {
+                for (const [id, { revision }] of selected) {
+                    if (revision === undefined) continue;
+                    const state = entityState(db, splitId(id));
+                    checkRevision(state, revision);
+                    if (state?.[1] === "delete" || state?.[3] !== 1) throw new Error(`Карточка недоступна для копирования: ${id}`);
+                }
+            };
+            const { diagnostics } = await this.importPackOperation(bytes, {}, assertOriginals);
+            return { bytes, idMap: assembly.idMap, diagnostics };
+        });
+    }
+
+    describeAssembly(input: PackManifest, selectedIds: readonly string[], additions: readonly PackEntity[] = []) {
+        const { assembly } = this.prepareAssembly(input, selectedIds, additions);
+        const diagnostics = this.database.read(db => validateReferences(assembly.manifest, assembly.entities, resolveReference(db)));
+        return { ...assembly, diagnostics };
+    }
+
+    private prepareAssembly(input: PackManifest, selectedIds: readonly string[], additions: readonly PackEntity[]) {
+        const manifest = packManifestSchema.parse(input);
+        if (this.packs().some(pack => pack.manifest.packId === manifest.packId)) throw new Error("Идентификатор пакета уже занят.");
+        const imported = new Map(additions.map(input => {
+            const entity = packEntitySchema.parse(input);
+            return [entity.entityId, entity];
+        }));
+        if (imported.size !== additions.length) throw new Error("Повтор ID переносимой карточки.");
+        const selected = this.database.read(db => {
+            const sources = new Map<string, { entity: PackEntity; revision?: string }>();
+            const resolve = resolveReference(db);
+            const ids = [...new Set([...selectedIds, ...imported.keys()])];
+            for (const id of ids) {
+                if (sources.has(id)) continue;
+                const entry = imported.get(id);
+                const state = entityState(db, splitId(id));
+                if (entry && state) throw new Error(`ID переноса уже используется: ${id}`);
+                if (!entry && (!state || state[1] === "delete" || state[3] !== 1 || resolve(id)?.ruleset !== manifest.ruleset)) {
+                    throw new Error(`Карточка недоступна для копирования: ${id}`);
+                }
+                const entity = entry ?? readEntity(db, id);
+                if (!entity) throw new Error(`Карточка недоступна: ${id}`);
+                sources.set(id, { entity, revision: entry ? undefined : String(state?.[0]) });
+                for (const ref of referencesOf(entity)) {
+                    const target = resolve(ref.targetId);
+                    if (target?.kind === "asset" && !target.availability && target.ruleset === manifest.ruleset
+                        && (!ref.kinds || ref.kinds.includes("asset"))
+                        && (!ref.audio || target.mediaType?.startsWith("audio/"))
+                        && (!ref.image || target.mediaType?.startsWith("image/"))) {
+                        ids.push(ref.targetId);
+                    }
+                }
+            }
+            return sources;
+        });
+        if (!selected.size) throw new Error("Выберите хотя бы одну карточку или заметку.");
+        const assembly = assembleEntities(manifest, [...selected.values()].map(({ entity }) => entity));
+        return { assembly, selected, imported };
+    }
 
     subscribe(listener: () => void): () => void {
         return this.database.subscribe(listener);
@@ -484,6 +595,11 @@ export class ContentPackService {
             .map(([id]) => String(id)));
     }
 
+    entityKind(id: string): PackEntity["kind"] | undefined {
+        const ids = splitId(id);
+        return this.database.read(db => entityState(db, ids)?.[4] as PackEntity["kind"] | undefined);
+    }
+
     resolve(id: string): EntityLookup {
         const ids = splitId(id);
         return this.database.read(db => {
@@ -497,7 +613,7 @@ export class ContentPackService {
         });
     }
 
-    resolveLink(sourceId: string, targetId: string, kinds?: PackEntity["kind"][], audio = false): EntityLookup {
+    resolveLink(sourceId: string, targetId: string, kinds?: PackEntity["kind"][], audio = false, image = false): EntityLookup {
         const source = this.database.read(db => resolveReference(db)(sourceId));
         const target = this.resolve(targetId);
         if (target.status !== "available") return target;
@@ -505,6 +621,7 @@ export class ContentPackService {
         if (source?.ruleset !== targetInfo?.ruleset) return { status: "wrong-ruleset" };
         if (kinds && !kinds.includes(target.entity.kind)) return { status: "wrong-kind" };
         if (audio && !targetInfo?.mediaType?.startsWith("audio/")) return { status: "wrong-media-type" };
+        if (image && !targetInfo?.mediaType?.startsWith("image/")) return { status: "wrong-media-type" };
         return target;
     }
 
@@ -522,7 +639,7 @@ export class ContentPackService {
         });
     }
 
-    private async importPackOperation(bytes: Uint8Array, options: { replace?: boolean } = {}): Promise<{
+    private async importPackOperation(bytes: Uint8Array, options: { replace?: boolean } = {}, assertNewSources?: (db: Database) => void): Promise<{
         manifest: PackManifest; diagnostics: ReferenceDiagnostic[];
     }> {
         const input = Uint8Array.from(bytes);
@@ -533,6 +650,7 @@ export class ContentPackService {
         const digest = sha256(input);
         const active = this.database.read(db => {
             const current = installedPack(db, packId);
+            if (assertNewSources && current) throw new Error("Идентификатор пакета уже занят.");
             if (current && current.digest !== digest) checkReplacement(db, current, manifest, options.replace === true);
             return current;
         });
@@ -548,85 +666,91 @@ export class ContentPackService {
             if (diagnostics) return { manifest, diagnostics };
         }
 
-        await this.writeArtifact(path, input);
-        const reader = await openPack(byteArraySource(await this.checkedFile(path, digest)));
-        const { entities } = await reader.readEntities();
-        await reader.verifyAssets();
-        const imported = await this.database.write(async db => {
-            const current = installedPack(db, packId);
-            if (!current && rows(db, "SELECT 1 FROM packs WHERE pack_id = ?", [packId]).length) {
-                throw new Error("Этот идентификатор занят локальным пакетом.");
-            }
-            const resolved = validateReferences(manifest, entities, resolveReference(db));
-            if (current?.digest === digest) {
-                // Repair the original artifact so older publication receipts still resolve.
-                const activeBytes = await this.storage.read(current.path);
-                if (!activeBytes || sha256(activeBytes) !== digest) {
-                    await this.writeArtifact(current.path, input);
-                    await this.checkedFile(current.path, digest);
+        let referencesStagedFile = false;
+        let mayBePublished = false;
+        try {
+            await this.writeArtifact(path, input);
+            const reader = await openPack(byteArraySource(await this.checkedFile(path, digest)));
+            const { entities } = await reader.readEntities();
+            await reader.verifyAssets();
+            const imported = await this.database.write(async db => {
+                const current = installedPack(db, packId);
+                if (assertNewSources && current) throw new Error("Идентификатор пакета уже занят.");
+                assertNewSources?.(db);
+                if (!current && rows(db, "SELECT 1 FROM packs WHERE pack_id = ?", [packId]).length) {
+                    throw new Error("Этот идентификатор занят локальным пакетом.");
                 }
-                return { diagnostics: resolved, installed: false };
-            }
-            if (current) {
-                checkReplacement(db, current, manifest, options.replace === true);
-                const next = new Map(entities.map(entity => [entity.entityId, entity.kind]));
-                const removed = new Set(readPackEntities(db, packId)
-                    .filter(entity => next.get(entity.entityId) !== entity.kind)
-                    .map(entity => entity.entityId));
-                if (removed.size) rejectUses(externalUses(db, packId).filter(use => removed.has(use.targetId)));
-                db.run("DELETE FROM entities WHERE pack_id = ?", [packId]);
-                db.run(`UPDATE packs SET published_version = ?, published_manifest_json = ?, snapshot_path = ?,
-                    snapshot_sha256 = ?, draft_generation = draft_generation + 1 WHERE pack_id = ?`,
-                [version, JSON.stringify(manifest), path, digest, packId]);
-            } else {
-                db.run(`INSERT INTO packs (pack_id, ruleset, published_version, published_manifest_json, snapshot_path, snapshot_sha256)
-                    VALUES (?, ?, ?, ?, ?, ?)`, [packId, manifest.ruleset, version, JSON.stringify(manifest), path, digest]);
-            }
-            for (const entity of entities) writeEntity(db, entity, randomUUID());
-            rejectRuleCycles(db);
-            return { diagnostics: resolved, installed: true };
-        });
-        if (!imported.installed) await this.storage.remove(path).catch(() => {});
-        return { manifest, diagnostics: imported.diagnostics };
+                const resolved = validateReferences(manifest, entities, resolveReference(db));
+                if (current?.digest === digest) {
+                    // Repair the original artifact so older publication receipts still resolve.
+                    const activeBytes = await this.storage.read(current.path);
+                    if (!activeBytes || sha256(activeBytes) !== digest) {
+                        await this.writeArtifact(current.path, input);
+                        await this.checkedFile(current.path, digest);
+                    }
+                    return { diagnostics: resolved, installed: false };
+                }
+                if (current) {
+                    checkReplacement(db, current, manifest, options.replace === true);
+                    const next = new Map(entities.map(entity => [entity.entityId, entity.kind]));
+                    const removed = new Set(readPackEntities(db, packId)
+                        .filter(entity => next.get(entity.entityId) !== entity.kind)
+                        .map(entity => entity.entityId));
+                    if (removed.size) rejectUses(externalUses(db, packId).filter(use => removed.has(use.targetId)));
+                    db.run("DELETE FROM entities WHERE pack_id = ?", [packId]);
+                    db.run(`UPDATE packs SET published_version = ?, published_manifest_json = ?, snapshot_path = ?,
+                        snapshot_sha256 = ?, draft_generation = draft_generation + 1 WHERE pack_id = ?`,
+                    [version, JSON.stringify(manifest), path, digest, packId]);
+                } else {
+                    db.run(`INSERT INTO packs (pack_id, ruleset, published_version, published_manifest_json, snapshot_path, snapshot_sha256)
+                        VALUES (?, ?, ?, ?, ?, ?)`, [packId, manifest.ruleset, version, JSON.stringify(manifest), path, digest]);
+                }
+                for (const entity of entities) writeEntity(db, entity, randomUUID());
+                rejectRuleCycles(db);
+                referencesStagedFile = true;
+                return { diagnostics: resolved, installed: true };
+            }, () => { mayBePublished = referencesStagedFile; });
+            if (!imported.installed) await this.storage.remove(path).catch(() => {});
+            return { manifest, diagnostics: imported.diagnostics };
+        } catch (error) {
+            if (!mayBePublished) await this.storage.remove(path).catch(() => {});
+            throw error;
+        }
     }
 
     private async editOperation(input: PackEntity, expectedRevision?: string, bytes?: Uint8Array, mustCreate = false, visibleOnly = false): Promise<void> {
         const entity = packEntitySchema.parse(input);
         const ids = splitId(entity.entityId);
         for (const reference of referencesOf(entity)) entityIdSchema.parse(reference.targetId);
-        let file: AssetFile | undefined;
-        if (bytes !== undefined) {
-            if (entity.kind !== "asset" || bytes.byteLength !== entity.data.byteLength || bytes.byteLength > packLimits.assetBytes) {
-                throw new Error("Размер байтов вложения не совпадает с метаданными или превышает предел пакета.");
-            }
-            const copy = Uint8Array.from(bytes);
-            file = { path: `draft-assets/${ids[0]}/${randomUUID()}.bin`, digest: sha256(copy), length: copy.byteLength };
-            await this.writeArtifact(file.path, copy);
-        }
-        await this.database.write(db => {
-            if (!installedPack(db, ids[0])) throw new Error("Пакет не установлен.");
-            if (visibleOnly && !rows(db, `SELECT 1 FROM packs p JOIN catalog_settings s ON s.id = 1
-                WHERE p.pack_id = ? AND p.enabled = 1 AND p.ruleset = s.active_ruleset`, [ids[0]]).length) {
-                throw new Error("Пакет отключён или относится к другой редакции.");
-            }
-            const state = entityState(db, ids);
-            if (mustCreate && state) throw new Error("Этот ID уже занят в пакете.");
-            checkRevision(state, expectedRevision);
-            if (state?.[1] === "delete") throw new Error("Сначала отмените удаление сущности.");
-            if (state && state[4] !== entity.kind) throw new Error("Тип сущности с этим ID уже задан.");
-            if (entity.kind === "asset" && !file) {
-                const previous = readEntity(db, entity.entityId);
-                if (previous?.kind !== "asset" || previous.data.byteLength !== entity.data.byteLength) {
-                    throw new Error("Закрепите байты нового или изменённого вложения.");
+        const file = bytes === undefined ? undefined : await this.pinAsset(ids[0], entity, bytes);
+        let mayBePublished = false;
+        try {
+            await this.database.write(db => {
+                if (!installedPack(db, ids[0])) throw new Error("Пакет не установлен.");
+                if (visibleOnly && !rows(db, `SELECT 1 FROM packs p JOIN catalog_settings s ON s.id = 1
+                    WHERE p.pack_id = ? AND p.enabled = 1 AND p.ruleset = s.active_ruleset`, [ids[0]]).length) {
+                    throw new Error("Пакет отключён или относится к другой редакции.");
                 }
-            }
-            writeEntity(db, entity, randomUUID());
-            if (entity.kind === "rule-group") rejectRuleCycles(db);
-            if (file) db.run(`INSERT INTO draft_assets (pack_id, local_id, blob_path, byte_length, sha256) VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT (pack_id, local_id) DO UPDATE SET
-                blob_path = excluded.blob_path, byte_length = excluded.byte_length, sha256 = excluded.sha256`, [...ids, file.path, file.length, file.digest]);
-            markChange(db, ids, !state || state[1] === "create" ? "create" : "update");
-        });
+                const state = entityState(db, ids);
+                if (mustCreate && state) throw new Error("Этот ID уже занят в пакете.");
+                checkRevision(state, expectedRevision);
+                if (state?.[1] === "delete") throw new Error("Сначала отмените удаление сущности.");
+                if (state && state[4] !== entity.kind) throw new Error("Тип сущности с этим ID уже задан.");
+                if (entity.kind === "asset" && !file) {
+                    const previous = readEntity(db, entity.entityId);
+                    if (previous?.kind !== "asset" || previous.data.byteLength !== entity.data.byteLength) {
+                        throw new Error("Закрепите байты нового или изменённого вложения.");
+                    }
+                }
+                writeEntity(db, entity, randomUUID());
+                if (entity.kind === "rule-group") rejectRuleCycles(db);
+                if (file) this.recordDraftAsset(db, ids, file);
+                markChange(db, ids, !state || state[1] === "create" ? "create" : "update");
+            }, () => { mayBePublished = true; });
+        } catch (error) {
+            if (file && !mayBePublished) await this.storage.remove(file.path).catch(() => {});
+            throw error;
+        }
     }
 
     private async removeOperation(id: string, expectedRevision?: string, visibleOnly = false): Promise<void> {
@@ -782,6 +906,28 @@ export class ContentPackService {
             }
             throw error;
         }
+    }
+
+    private async pinAsset(packId: string, entity: PackEntity, bytes: Uint8Array): Promise<AssetFile> {
+        if (entity.kind !== "asset" || bytes.byteLength !== entity.data.byteLength || bytes.byteLength > packLimits.assetBytes) {
+            throw new Error("Размер байтов вложения не совпадает с метаданными или превышает предел пакета.");
+        }
+        const copy = Uint8Array.from(bytes);
+        const file = { path: `draft-assets/${packId}/${randomUUID()}.bin`, digest: sha256(copy), length: copy.byteLength };
+        try {
+            await this.writeArtifact(file.path, copy);
+            await this.checkedFile(file.path, file.digest, file.length);
+            return file;
+        } catch (error) {
+            await this.storage.remove(file.path).catch(() => {});
+            throw error;
+        }
+    }
+
+    private recordDraftAsset(db: Database, ids: [string, string], file: AssetFile): void {
+        db.run(`INSERT INTO draft_assets (pack_id, local_id, blob_path, byte_length, sha256) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (pack_id, local_id) DO UPDATE SET
+            blob_path = excluded.blob_path, byte_length = excluded.byte_length, sha256 = excluded.sha256`, [...ids, file.path, file.length, file.digest]);
     }
 
     private async checkedFile(path: string, digest: string, length?: number): Promise<Uint8Array> {
